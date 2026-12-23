@@ -14,7 +14,7 @@ const DEFAULT_UI = {
   recording_fg: "#ffffff",
   transcribing_bg: "#3b82f6",
   transcribing_fg: "#ffffff",
-  transcribing_frames: ["▂▂▂", "▂▄▂", "▄▆▄", "▆█▆", "▅▇▅", "▃▅▃", "▂▂▂"],
+  transcribing_icon: "•••",
 }
 
 function formatElapsed(seconds: number): string {
@@ -37,7 +37,6 @@ export default Plugin.define({
     const [mode, setMode] = createSignal<"idle" | "recording" | "transcribing">("idle")
     const [since, setSince] = createSignal<number>(Date.now())
     const [now, setNow] = createSignal<number>(Date.now())
-    const [tick, setTick] = createSignal<number>(0)
     const [ui, setUi] = createSignal<typeof DEFAULT_UI>(DEFAULT_UI)
     let lastUiJson = JSON.stringify(DEFAULT_UI)
     let busy = false
@@ -57,7 +56,7 @@ export default Plugin.define({
           } else if (st !== "idle" && data.state_since) {
             setSince(Number(data.state_since) * 1000)
           }
-          if (data.ui && Array.isArray(data.ui.transcribing_frames) && data.ui.transcribing_frames.length > 0) {
+          if (data.ui) {
             const u = { ...DEFAULT_UI, ...data.ui }
             const j = JSON.stringify(u)
             if (j !== lastUiJson) {
@@ -74,11 +73,10 @@ export default Plugin.define({
     }
 
     void poll()
-    const pollTimer = setInterval(() => void poll(), 1000)
-    const animTimer = setInterval(() => {
+    const pollTimer = setInterval(() => {
       setNow(Date.now())
-      setTick((t) => t + 1)
-    }, 120)
+      void poll()
+    }, 1000)
 
     const active = () => mode() !== "idle"
     const elapsed = () => formatElapsed((now() - since()) / 1000)
@@ -92,10 +90,8 @@ export default Plugin.define({
             fallback={
               <text bg={ui().transcribing_bg} fg={ui().transcribing_fg}>
                 {() => {
-                  const frames = ui().transcribing_frames
-                  const frame = frames.length > 0 ? frames[tick() % frames.length] : ""
                   const innerW = `● ${elapsed()}`.length
-                  return ` ${centerText(frame, innerW)} `
+                  return ` ${centerText(ui().transcribing_icon || "•••", innerW)} `
                 }}
               </text>
             }
@@ -106,9 +102,6 @@ export default Plugin.define({
       ),
     })
 
-    return () => {
-      clearInterval(pollTimer)
-      clearInterval(animTimer)
-    }
+    return () => clearInterval(pollTimer)
   },
 })

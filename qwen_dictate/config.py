@@ -127,7 +127,7 @@ _FIELD_SPECS = [
     ("recording_fg", "badge", "recording_fg", "QWEN_DICTATE_RECORDING_FG", str, DEFAULT_UI["recording_fg"]),
     ("transcribing_bg", "badge", "transcribing_bg", "QWEN_DICTATE_TRANSCRIBING_BG", str, DEFAULT_UI["transcribing_bg"]),
     ("transcribing_fg", "badge", "transcribing_fg", "QWEN_DICTATE_TRANSCRIBING_FG", str, DEFAULT_UI["transcribing_fg"]),
-    ("transcribing_style", "badge", "transcribing_style", "QWEN_DICTATE_TRANSCRIBING_STYLE", str, DEFAULT_UI["transcribing_style"]),
+    ("transcribing_icon", "badge", "transcribing_icon", "QWEN_DICTATE_TRANSCRIBING_ICON", str, DEFAULT_UI["transcribing_icon"]),
     # Sound behaviour
     ("sounds_enabled", "sounds", "enabled", "QWEN_DICTATE_SOUNDS", _to_bool, True),
     ("sound_on_start", "sounds", "on_start", None, _to_bool, True),
@@ -164,12 +164,6 @@ class Settings:
     def base_url(self) -> str:
         return f"http://{self.values['host']}:{self.values['port']}"
 
-    @property
-    def spinner_frames(self) -> list[str]:
-        from .ui_presets import get_style_frames
-
-        return get_style_frames(str(self.values.get("transcribing_style", "wave")))
-
     def ui_dict(self) -> dict[str, Any]:
         v = self.values
         return {
@@ -177,8 +171,7 @@ class Settings:
             "recording_fg": v["recording_fg"],
             "transcribing_bg": v["transcribing_bg"],
             "transcribing_fg": v["transcribing_fg"],
-            "transcribing_style": v["transcribing_style"],
-            "transcribing_frames": self.spinner_frames,
+            "transcribing_icon": v["transcribing_icon"],
         }
 
     def __getattr__(self, name: str) -> Any:
@@ -251,8 +244,8 @@ recording_bg = {q(v["recording_bg"])}
 recording_fg = {q(v["recording_fg"])}
 transcribing_bg = {q(v["transcribing_bg"])}
 transcribing_fg = {q(v["transcribing_fg"])}
-# Stile animazione trascrizione: "wave" (barre audio) | "dots" | "pulse" | "circle" | "braille"
-transcribing_style = {q(v["transcribing_style"])}
+# Simbolo statico durante la trascrizione (nessuna animazione): es. "•••", "◌", "○", "..."
+transcribing_icon = {q(v["transcribing_icon"])}
 
 [sounds]
 # enabled = interruttore generale dei suoni

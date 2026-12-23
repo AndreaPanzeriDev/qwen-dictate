@@ -56,17 +56,16 @@ class ConfigTests(unittest.TestCase):
 
 
 class BadgeAndSettingsTomlTests(unittest.TestCase):
-    def test_custom_toml_badge_colors_style_and_width(self):
+    def test_custom_toml_badge_colors_icon_and_width(self):
         from qwen_dictate.config import load_settings
         from qwen_dictate.statusline import format_statusline
-        from qwen_dictate.ui_presets import TRANSCRIBING_STYLES
 
-        for style in TRANSCRIBING_STYLES:
+        for icon in ("•••", "◌", "○", "..."):
             with tempfile.TemporaryDirectory() as tmp:
                 cfg_dir = Path(tmp) / "qwen-dictate"
                 cfg_dir.mkdir()
                 (cfg_dir / "config.toml").write_text(
-                    f'[badge]\nrecording_bg = "#112233"\ntranscribing_bg = "#445566"\ntranscribing_style = "{style}"\n'
+                    f'[badge]\nrecording_bg = "#112233"\ntranscribing_bg = "#445566"\ntranscribing_icon = "{icon}"\n'
                     '[sounds]\nenabled = false\non_start = false\non_finish = true\n',
                     encoding="utf-8",
                 )
@@ -74,17 +73,21 @@ class BadgeAndSettingsTomlTests(unittest.TestCase):
                     s = load_settings()
                     self.assertEqual(s.recording_bg, "#112233")
                     self.assertEqual(s.transcribing_bg, "#445566")
+                    self.assertEqual(s.transcribing_icon, icon)
                     self.assertFalse(s.sounds_enabled)
                     self.assertFalse(s.sound_on_start)
                     self.assertTrue(s.sound_on_finish)
 
                     rec = format_statusline({"state": "recording", "state_since": 1000}, now=1065, settings=s)
-                    tra = format_statusline({"state": "transcribing", "state_since": 1000}, now=1065, settings=s)
+                    tra1 = format_statusline({"state": "transcribing", "state_since": 1000}, now=1065, settings=s)
+                    tra2 = format_statusline({"state": "transcribing", "state_since": 1000}, now=1066, settings=s)
                     self.assertIn("\x1b[48;2;17;34;51m", rec)
-                    self.assertIn("\x1b[48;2;68;85;102m", tra)
+                    self.assertIn("\x1b[48;2;68;85;102m", tra1)
+                    self.assertEqual(tra1, tra2, "Transcribing badge must be static (no animation)")
 
                     strip_ansi = lambda x: re.sub(r"\x1b\[[0-9;]*m", "", x)
-                    self.assertEqual(len(strip_ansi(rec)), len(strip_ansi(tra)))
+                    self.assertEqual(len(strip_ansi(rec)), len(strip_ansi(tra1)))
+                    self.assertIn(icon, strip_ansi(tra1))
 
     def test_default_toml_roundtrip(self):
         from qwen_dictate.config import default_toml_text, load_settings
@@ -96,7 +99,7 @@ class BadgeAndSettingsTomlTests(unittest.TestCase):
                 (Path(tmp) / "qwen-dictate" / "config.toml").write_text(text, encoding="utf-8")
                 s = load_settings()
                 self.assertEqual(s.model_id, "Qwen/Qwen3-ASR-1.7B-hf")
-                self.assertEqual(s.transcribing_style, "wave")
+                self.assertEqual(s.transcribing_icon, "•••")
 
 
 class SoundTests(unittest.TestCase):

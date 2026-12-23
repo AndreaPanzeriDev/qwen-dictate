@@ -1,20 +1,6 @@
 """Shared badge style presets and formatting (single source for OpenCode TUI and Claude Code statusLine)."""
 from __future__ import annotations
 
-# All characters here occupy exactly 1 terminal cell.
-TRANSCRIBING_STYLES: dict[str, list[str]] = {
-    # 3-bar voice equalizer wave (default)
-    "wave": ["▂▂▂", "▂▄▂", "▄▆▄", "▆█▆", "▅▇▅", "▃▅▃", "▂▂▂"],
-    # Three chasing dots
-    "dots": ["●○○", "○●○", "○○●", "○●○"],
-    # Single breathing/pulsing dot
-    "pulse": ["◌", "◍", "●", "◍"],
-    # Quarter-arc circle
-    "circle": ["◐", "◓", "◑", "◒"],
-    # Classic braille spinner
-    "braille": ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
-}
-
 # Tone presets for synthesized start/finish cues (lists of frequencies in Hz).
 TONE_PRESETS: dict[str, dict[str, list[int]]] = {
     "default": {"start": [660, 880], "finish": [880, 660], "error": [300, 240]},
@@ -28,12 +14,8 @@ DEFAULT_UI = {
     "recording_fg": "#ffffff",
     "transcribing_bg": "#3b82f6",
     "transcribing_fg": "#ffffff",
-    "transcribing_style": "wave",
+    "transcribing_icon": "•••",
 }
-
-
-def get_style_frames(style: str) -> list[str]:
-    return list(TRANSCRIBING_STYLES.get(style, TRANSCRIBING_STYLES["wave"]))
 
 
 def center_field(text: str, inner_width: int = 7) -> str:

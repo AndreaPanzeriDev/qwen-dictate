@@ -24,9 +24,7 @@ def format_statusline(status: dict[str, Any], now: float | None = None, settings
     if state == "recording":
         return ansi_badge(f" ● {elapsed} ", s.recording_bg, s.recording_fg)
     if state == "transcribing":
-        frames = s.spinner_frames
-        frame = frames[int(now * 2) % len(frames)]
-        inner = center_field(frame, inner_width)
+        inner = center_field(s.transcribing_icon, inner_width)
         return ansi_badge(f" {inner} ", s.transcribing_bg, s.transcribing_fg)
     return ""
 

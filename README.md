@@ -24,7 +24,7 @@ Il modello resta caricato in memoria in un **daemon locale persistente** (`127.0
 
 ### Claude Code
 - **Paste in chiaro**: per impostazione predefinita Claude Code non compatta i testi sotto gli **800 caratteri** e massimo 3 righe, quindi i dettati normali sono già inseriti interi. Se detti testi oltre 750 caratteri il daemon **non ripristina subito la clipboard**: in caso di chip `[Pasted text #N]` ti basta ripremere `Ctrl+Shift+V` per espanderlo in chiaro sul posto.
-- **Indicatore nativo `statusLine`**: in `~/.claude/settings.json` aggiunge una `statusLine` che esegue `qwen-dictate statusline` ogni secondo (`refreshInterval: 1`). Mostra il badge `● MM:SS` mentre registri e il badge della stessa larghezza con l'animazione centrata durante la trascrizione, senza parole (stessi colori e stile configurati in `config.toml`); **non stampa nulla quando è inattivo**. Funziona identico su Linux e macOS.
+- **Indicatore nativo `statusLine`**: in `~/.claude/settings.json` aggiunge una `statusLine` che esegue `qwen-dictate statusline` ogni secondo (`refreshInterval: 1`). Mostra il badge `● MM:SS` mentre registri e il badge della stessa larghezza con il simbolo statico `•••` durante la trascrizione, senza parole né animazioni (stessi colori e simbolo configurati in `config.toml`); **non stampa nulla quando è inattivo**. Funziona identico su Linux e macOS.
 
 ## Requisiti
 
@@ -121,16 +121,16 @@ Tutte le impostazioni principali si modificano in un unico file leggibile con co
 ### Applicazione istantanea a caldo
 Le modifiche a **[badge]** e **[sounds]** vengono rilevate automaticamente e si applicano **entro ~1 secondo senza riavviare nulla** (né daemon, né OpenCode, né Claude Code). Anche lingua e prompt tecnici sono riletti a ogni dettato.
 
-### Aspetto badge e animazione (`[badge]`)
+### Aspetto badge e simbolo (`[badge]`)
 | Chiave | Default | Descrizione |
 |---|---|---|
 | `recording_bg` | `"#e11d48"` | Colore sfondo del badge di registrazione (`#RRGGBB`) |
 | `recording_fg` | `"#ffffff"` | Colore testo/pallino del badge di registrazione |
 | `transcribing_bg` | `"#3b82f6"` | Colore sfondo del badge di trascrizione |
 | `transcribing_fg` | `"#ffffff"` | Colore dell'animazione di trascrizione |
-| `transcribing_style` | `"wave"` | Animazione trascrizione: `"wave"` (barre audio equalizzatore), `"dots"` (pallini che scorrono), `"pulse"` (puntino che pulsa), `"circle"` (arco circolare), `"braille"` |
+| `transcribing_icon` | `"•••"` | Simbolo **statico** mostrato durante la trascrizione (nessuna animazione). Esempi: `"•••"`, `"◌"`, `"○"`, `"..."`, `"◐"` |
 
-Durante la registrazione il badge mostra **`● MM:SS`**; durante la trascrizione mostra **l'animazione centrata nella stessa identica larghezza del badge** (e invisibile quando fermo).
+Durante la registrazione il badge mostra **`● MM:SS`**; durante la trascrizione mostra **il simbolo statico `transcribing_icon` centrato nella stessa identica larghezza del badge** (e invisibile quando fermo). Nessuna animazione in nessuno stato.
 
 ### Suoni (`[sounds]`)
 | Chiave | Default | Descrizione |
