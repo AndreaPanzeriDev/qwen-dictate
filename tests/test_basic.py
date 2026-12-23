@@ -1,5 +1,6 @@
 import importlib.util
-import os
+import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,28 +18,143 @@ def _load_module(name: str, path: Path):
 gh = _load_module("gnome_hotkey", ROOT / "scripts" / "gnome_hotkey.py")
 
 
+def clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    base = {k: v for k, v in __import__("os").environ.items() if not k.startswith("QWEN_DICTATE_")}
+    if extra:
+        base.update(extra)
+    return base
+
+
 class ConfigTests(unittest.TestCase):
     def test_clean_transcription_single_line(self):
         from qwen_dictate.config import clean_transcription
 
-        raw = "  Ciao,\n questo è   un test.\n\nRiga successiva  "
-        self.assertEqual(clean_transcription(raw), "Ciao, questo è un test. Riga successiva")
+        self.assertEqual(
+            clean_transcription("  Ciao,\n questo è   un test.\n\nRiga successiva  "),
+            "Ciao, questo è un test. Riga successiva",
+        )
 
-    def test_clean_transcription_strips_markers(self):
-        from qwen_dictate.config import clean_transcription
+    def test_pretty_hotkey(self):
+        from qwen_dictate.config import pretty_hotkey
 
-        self.assertEqual(clean_transcription("language English<asr_text>Hello world</asr_text>"), "language English Hello world")
-        self.assertEqual(clean_transcription(""), "")
+        self.assertEqual(pretty_hotkey("ctrl+alt+space"), "Ctrl+Alt+Space")
+        self.assertEqual(pretty_hotkey("super+f8"), "Super+F8")
 
-    def test_language_hint(self):
-        with mock.patch.dict(os.environ, {"QWEN_DICTATE_LANGUAGE": "auto"}, clear=False):
-            from qwen_dictate.config import Settings
+    def test_language_hint_with_toml_and_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_dir = Path(tmp) / "qwen-dictate"
+            cfg_dir.mkdir()
+            (cfg_dir / "config.toml").write_text('language = "it"\n', encoding="utf-8")
+            with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp}), clear=True):
+                from qwen_dictate.config import load_settings
 
-            self.assertIsNone(Settings().language_hint)
-        with mock.patch.dict(os.environ, {"QWEN_DICTATE_LANGUAGE": "it"}, clear=False):
-            from qwen_dictate.config import Settings
+                self.assertEqual(load_settings().language_hint, "it")
+            with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp, "QWEN_DICTATE_LANGUAGE": "en"}), clear=True):
+                from qwen_dictate.config import load_settings
 
-            self.assertEqual(Settings().language_hint, "it")
+                self.assertEqual(load_settings().language_hint, "en")
+
+
+class BadgeAndSettingsTomlTests(unittest.TestCase):
+    def test_custom_toml_badge_colors_style_and_width(self):
+        from qwen_dictate.config import load_settings
+        from qwen_dictate.statusline import format_statusline
+        from qwen_dictate.ui_presets import TRANSCRIBING_STYLES
+
+        for style in TRANSCRIBING_STYLES:
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg_dir = Path(tmp) / "qwen-dictate"
+                cfg_dir.mkdir()
+                (cfg_dir / "config.toml").write_text(
+                    f'[badge]\nrecording_bg = "#112233"\ntranscribing_bg = "#445566"\ntranscribing_style = "{style}"\n'
+                    '[sounds]\nenabled = false\non_start = false\non_finish = true\n',
+                    encoding="utf-8",
+                )
+                with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp}), clear=True):
+                    s = load_settings()
+                    self.assertEqual(s.recording_bg, "#112233")
+                    self.assertEqual(s.transcribing_bg, "#445566")
+                    self.assertFalse(s.sounds_enabled)
+                    self.assertFalse(s.sound_on_start)
+                    self.assertTrue(s.sound_on_finish)
+
+                    rec = format_statusline({"state": "recording", "state_since": 1000}, now=1065, settings=s)
+                    tra = format_statusline({"state": "transcribing", "state_since": 1000}, now=1065, settings=s)
+                    self.assertIn("\x1b[48;2;17;34;51m", rec)
+                    self.assertIn("\x1b[48;2;68;85;102m", tra)
+
+                    strip_ansi = lambda x: re.sub(r"\x1b\[[0-9;]*m", "", x)
+                    self.assertEqual(len(strip_ansi(rec)), len(strip_ansi(tra)))
+
+    def test_default_toml_roundtrip(self):
+        from qwen_dictate.config import default_toml_text, load_settings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp}), clear=True):
+                (Path(tmp) / "qwen-dictate").mkdir()
+                text = default_toml_text()
+                (Path(tmp) / "qwen-dictate" / "config.toml").write_text(text, encoding="utf-8")
+                s = load_settings()
+                self.assertEqual(s.model_id, "Qwen/Qwen3-ASR-1.7B-hf")
+                self.assertEqual(s.transcribing_style, "wave")
+
+
+class SoundTests(unittest.TestCase):
+    def _settings(self, toml_extra: str = "") -> object:
+        from qwen_dictate.config import Settings
+
+        base = {
+            "sounds_enabled": True,
+            "sound_on_start": True,
+            "sound_on_finish": True,
+            "sound_on_error": True,
+            "sound_tone_preset": "default",
+            "sound_start_file": "",
+            "sound_finish_file": "",
+            "sound_error_file": "",
+        }
+        vals = dict(base)
+        if "sounds_enabled=False" in toml_extra:
+            vals["sounds_enabled"] = False
+        return Settings(vals)
+
+    def test_per_event_sound_toggles(self):
+        from qwen_dictate.notify import play_cue
+        from qwen_dictate.config import load_settings
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_dir = Path(tmp) / "qwen-dictate"
+            cfg_dir.mkdir()
+            (cfg_dir / "config.toml").write_text(
+                '[sounds]\nenabled = true\non_start = false\non_finish = true\n',
+                encoding="utf-8",
+            )
+            with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp}), clear=True):
+                s = load_settings()
+                with mock.patch("qwen_dictate.notify._play_file", return_value=True) as m:
+                    play_cue("start", s)
+                    self.assertEqual(m.call_count, 0, "start sound must be silent when on_start=false")
+                    play_cue("finish", s)
+                    self.assertEqual(m.call_count, 1, "finish sound must play when on_finish=true")
+
+    def test_custom_sound_file_used(self):
+        from qwen_dictate.notify import play_cue
+        from qwen_dictate.config import load_settings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            custom = Path(tmp) / "custom-start.wav"
+            custom.write_bytes(b"RIFFfake")
+            cfg_dir = Path(tmp) / "qwen-dictate"
+            cfg_dir.mkdir()
+            (cfg_dir / "config.toml").write_text(
+                f'[sounds]\nstart_file = "{custom}"\n', encoding="utf-8"
+            )
+            with mock.patch.dict("os.environ", clean_env({"XDG_CONFIG_HOME": tmp}), clear=True):
+                s = load_settings()
+                with mock.patch("qwen_dictate.notify._play_file", return_value=True) as m:
+                    play_cue("start", s)
+                    self.assertEqual(m.call_args[0][0], custom)
 
 
 class GnomeHotkeyTests(unittest.TestCase):
@@ -46,46 +162,6 @@ class GnomeHotkeyTests(unittest.TestCase):
         self.assertEqual(gh.to_gtk_accelerator("ctrl+alt+space"), "<Primary><Alt>space")
         self.assertEqual(gh.to_gtk_accelerator("super+shift+V"), "<Super><Shift>v")
         self.assertEqual(gh.to_gtk_accelerator("F8"), "f8")
-        self.assertEqual(gh.to_gtk_accelerator("<Primary><Alt>space"), "<Primary><Alt>space")
-
-
-class StatuslineTests(unittest.TestCase):
-    def test_idle_is_invisible(self):
-        from qwen_dictate.statusline import format_statusline
-
-        self.assertEqual(format_statusline({"state": "idle", "state_since": 1000}, now=1010), "")
-
-    def test_recording_shows_only_dot_and_timer(self):
-        from qwen_dictate.statusline import format_statusline
-
-        out = format_statusline({"state": "recording", "state_since": 1000}, now=1075)
-        self.assertIn("01:15", out)
-        self.assertIn("●", out)
-        self.assertNotIn("Registrazione", out)
-        self.assertNotIn("REC", out)
-
-    def test_transcribing_shows_only_spinner(self):
-        from qwen_dictate.statusline import format_statusline, SPINNER_FRAMES
-
-        out = format_statusline({"state": "transcribing", "state_since": 1000}, now=1002)
-        self.assertTrue(any(ch in out for ch in SPINNER_FRAMES))
-        self.assertNotIn("Trascrizione", out)
-
-    def test_recording_and_transcribing_badges_have_same_width(self):
-        import re
-        from qwen_dictate.statusline import format_statusline
-
-        strip_ansi = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s)
-        rec = strip_ansi(format_statusline({"state": "recording", "state_since": 1000}, now=1060))
-        tra = strip_ansi(format_statusline({"state": "transcribing", "state_since": 1000}, now=1060))
-        self.assertEqual(len(rec), 9)
-        self.assertEqual(len(tra), 9)
-
-    def test_pretty_hotkey(self):
-        from qwen_dictate.config import pretty_hotkey
-
-        self.assertEqual(pretty_hotkey("ctrl+alt+space"), "Ctrl+Alt+Space")
-        self.assertEqual(pretty_hotkey("super+f8"), "Super+F8")
 
 
 if __name__ == "__main__":

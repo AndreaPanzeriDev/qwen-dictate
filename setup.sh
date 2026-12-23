@@ -171,6 +171,9 @@ else
   fi
 fi
 
+# Main human-friendly TOML settings file (preserves existing customizations; imports legacy config.env values)
+"${VENV_DIR}/bin/python" -c "from qwen_dictate.config import write_default_config; write_default_config()"
+
 # 5. Wrapper executable in ~/.local/bin/qwen-dictate
 cat > "${BIN_DIR}/qwen-dictate" <<EOF
 #!/usr/bin/env bash

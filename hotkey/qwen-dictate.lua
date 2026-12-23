@@ -79,7 +79,7 @@ function M.toggle()
 
     local state = data.state
     if state == "recording" then
-      hs.sound.getByName("Tink"):play()
+      -- Start sound is played by the daemon according to config.toml [sounds].
       setMenubar("🎙️")
       startPolling()
     elseif state == "done" and data.text and data.text ~= "" then
@@ -89,8 +89,6 @@ function M.toggle()
       hs.timer.doAfter(0.12, function()
         hs.eventtap.keyStroke({ "cmd" }, "v", 0)
         setMenubar(nil)
-        hs.sound.getByName("Glass"):play()
-        -- Keep long text in the clipboard so Claude Code can expand with a second paste.
         if text:len() <= 750 then
           hs.timer.doAfter(2.0, function()
             if hs.pasteboard.getContents() == text and prevClipboard ~= nil then
@@ -99,11 +97,8 @@ function M.toggle()
           end)
         end
       end)
-    elseif state == "empty" or state == "error" or state == "busy" then
+    elseif state == "empty" or state == "error" or state == "busy" or state == "loading" then
       setMenubar(nil)
-      hs.sound.getByName("Pop"):play()
-    elseif state == "loading" then
-      hs.sound.getByName("Basso"):play()
     end
   end)
 end

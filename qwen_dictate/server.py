@@ -56,6 +56,7 @@ class DictationService:
                 "last_text": self.last_text,
                 "language_setting": self.settings.language,
                 "hotkey_label": pretty_hotkey(self.settings.hotkey),
+                "ui": load_settings().ui_dict(),
             }
 
     def toggle(self, inject: bool | None = None, feedback: bool | None = None) -> dict:
@@ -70,10 +71,11 @@ class DictationService:
                     if self.transcriber.load_error:
                         return {"state": "error", "message": f"Model load failed: {self.transcriber.load_error}"}
                     return {"state": "loading", "message": "Model is still loading, try again in a few seconds"}
+                s = load_settings()
                 try:
                     self.recorder.start(
-                        device=self.settings.input_device_arg,
-                        max_seconds=self.settings.max_seconds,
+                        device=s.input_device_arg,
+                        max_seconds=s.max_seconds,
                         on_max_reached=self._auto_stop,
                     )
                 except Exception as exc:
@@ -81,12 +83,13 @@ class DictationService:
                     logger.exception("Could not open microphone")
                     if feedback:
                         notify("Qwen Dictate — Errore microfono", str(exc))
-                        play_cue("error", self.settings.sounds)
+                    play_cue("error", s)
                     return {"state": "error", "message": f"Cannot open microphone: {exc}"}
                 self.state = "recording"
                 self.state_since = time.time()
                 self.last_error = None
                 logger.info("Recording started")
+                play_cue("start", s)
                 return {"state": "recording"}
 
         # Currently recording -> stop and transcribe outside the state lock.
@@ -114,13 +117,15 @@ class DictationService:
                 self.last_error = str(exc)
             return {"state": "error", "message": str(exc)}
 
-        if duration < self.settings.min_seconds:
+        s = load_settings()
+        if duration < s.min_seconds:
             with self.state_lock:
                 self.state = "idle"
                 self.state_since = time.time()
             return {"state": "empty", "message": f"Recording too short ({duration:.2f}s)"}
 
         try:
+            self.transcriber.settings = s  # live-update language/prompt from config.toml
             result = self.transcriber.transcribe_array(audio)
             text = result["text"]
             with self.state_lock:
@@ -133,7 +138,7 @@ class DictationService:
                 self.last_error = str(exc)
             if feedback:
                 notify("Qwen Dictate — Errore trascrizione", str(exc)[:160])
-                play_cue("error", self.settings.sounds)
+            play_cue("error", s)
             return {"state": "error", "message": f"Transcription failed: {exc}"}
         finally:
             with self.state_lock:
@@ -143,13 +148,13 @@ class DictationService:
         if not text:
             if feedback:
                 notify("Qwen Dictate", "Nessun parlato rilevato")
-                play_cue("error", self.settings.sounds)
+            play_cue("error", s)
             return {"state": "empty", "text": "", "duration": duration, "language": result.get("language")}
 
         inject_error = None
         if inject:
             try:
-                inject_text(text, self.settings.paste_keys, self.settings.auto_enter, keep_clipboard=len(text) > 750)
+                inject_text(text, s.paste_keys, s.auto_enter, keep_clipboard=len(text) > 750)
             except Exception as exc:
                 inject_error = str(exc)
                 logger.exception("Text injection failed")
@@ -164,10 +169,9 @@ class DictationService:
         if long_text and not inject_error:
             notify("Qwen Dictate", "Testo lungo (>750 caratteri): se incollato come chip, ripremi Ctrl+Shift+V per espanderlo", timeout_ms=4500)
 
-        if feedback:
-            play_cue("done", self.settings.sounds)
-            if inject_error:
-                notify("Qwen Dictate — Testo non incollato", text[:80])
+        play_cue("finish", s)
+        if feedback and inject_error:
+            notify("Qwen Dictate — Testo non incollato", text[:80])
 
         return {
             "state": "done",

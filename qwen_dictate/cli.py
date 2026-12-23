@@ -50,14 +50,13 @@ def cmd_toggle(args: argparse.Namespace) -> int:
     state = resp.get("state")
     if not is_mac:
         if state == "recording":
-            play_cue("start", settings.sounds)
-            notify("Qwen Dictate 🎙️", f"Registrazione in corso… ({pretty_hotkey(settings.hotkey)} per fermare)", timeout_ms=1500)
+            if settings.notifications:
+                notify("Qwen Dictate 🎙️", f"Registrazione in corso… ({pretty_hotkey(settings.hotkey)} per fermare)", timeout_ms=1500)
         elif state == "loading":
             notify("Qwen Dictate", "Modello in caricamento, riprova tra qualche secondo…")
         elif state == "busy":
             notify("Qwen Dictate", "Trascrizione già in corso…")
         elif state == "error":
-            play_cue("error", settings.sounds)
             notify("Qwen Dictate — Errore", resp.get("message", "Errore sconosciuto")[:160], timeout_ms=4000)
 
     print(json.dumps(resp, ensure_ascii=False))

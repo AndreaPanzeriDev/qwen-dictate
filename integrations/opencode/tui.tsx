@@ -3,17 +3,32 @@ import { Plugin } from "@opencode/plugin/tui"
 import { createSignal, Show } from "solid-js"
 
 // Qwen Dictate indicator for OpenCode TUI.
-// Invisible when idle; shows a live timer right next to the prompt input while
-// recording or transcribing with the local qwen-dictate daemon.
+// Invisible when idle; shows a dot+timer badge while recording and a centered
+// animated indicator of the exact same badge width while transcribing.
+// Colors and animation preset come from ~/.config/qwen-dictate/config.toml via /status.
 
 const BASE_URL = process.env.QWEN_DICTATE_URL || "http://127.0.0.1:8765"
-const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+const DEFAULT_UI = {
+  recording_bg: "#e11d48",
+  recording_fg: "#ffffff",
+  transcribing_bg: "#3b82f6",
+  transcribing_fg: "#ffffff",
+  transcribing_frames: ["▂▂▂", "▂▄▂", "▄▆▄", "▆█▆", "▅▇▅", "▃▅▃", "▂▂▂"],
+}
 
 function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   const mm = String(Math.floor(s / 60)).padStart(2, "0")
   const ss = String(s % 60).padStart(2, "0")
   return `${mm}:${ss}`
+}
+
+function centerText(text: string, width: number): string {
+  const gap = Math.max(0, width - text.length)
+  const left = Math.floor(gap / 2)
+  const right = gap - left
+  return " ".repeat(left) + text + " ".repeat(right)
 }
 
 export default Plugin.define({
@@ -23,6 +38,8 @@ export default Plugin.define({
     const [since, setSince] = createSignal<number>(Date.now())
     const [now, setNow] = createSignal<number>(Date.now())
     const [tick, setTick] = createSignal<number>(0)
+    const [ui, setUi] = createSignal<typeof DEFAULT_UI>(DEFAULT_UI)
+    let lastUiJson = JSON.stringify(DEFAULT_UI)
     let busy = false
 
     const poll = async () => {
@@ -40,6 +57,14 @@ export default Plugin.define({
           } else if (st !== "idle" && data.state_since) {
             setSince(Number(data.state_since) * 1000)
           }
+          if (data.ui && Array.isArray(data.ui.transcribing_frames) && data.ui.transcribing_frames.length > 0) {
+            const u = { ...DEFAULT_UI, ...data.ui }
+            const j = JSON.stringify(u)
+            if (j !== lastUiJson) {
+              lastUiJson = j
+              setUi(u)
+            }
+          }
         }
       } catch {
         setMode("idle")
@@ -52,7 +77,7 @@ export default Plugin.define({
     const pollTimer = setInterval(() => void poll(), 1000)
     const animTimer = setInterval(() => {
       setNow(Date.now())
-      setTick((t) => (t + 1) % SPINNER_FRAMES.length)
+      setTick((t) => t + 1)
     }, 120)
 
     const active = () => mode() !== "idle"
@@ -64,9 +89,18 @@ export default Plugin.define({
         <Show when={active()} fallback={null}>
           <Show
             when={mode() === "recording"}
-            fallback={<text bg="#b45309" fg="#ffffff">{`    ${SPINNER_FRAMES[tick()]}    `}</text>}
+            fallback={
+              <text bg={ui().transcribing_bg} fg={ui().transcribing_fg}>
+                {() => {
+                  const frames = ui().transcribing_frames
+                  const frame = frames.length > 0 ? frames[tick() % frames.length] : ""
+                  const innerW = `● ${elapsed()}`.length
+                  return ` ${centerText(frame, innerW)} `
+                }}
+              </text>
+            }
           >
-            <text bg="#b91c1c" fg="#ffffff">{` ● ${elapsed()} `}</text>
+            <text bg={ui().recording_bg} fg={ui().recording_fg}>{` ● ${elapsed()} `}</text>
           </Show>
         </Show>
       ),
