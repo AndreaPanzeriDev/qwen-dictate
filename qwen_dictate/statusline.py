@@ -27,10 +27,12 @@ def format_statusline(status: dict[str, Any], now: float | None = None) -> str:
     elapsed = _fmt_elapsed(now - since)
 
     if state == "recording":
+        # Inner label "● MM:SS" is 7 columns; badge with outer padding is 9 columns.
         return f"{RED_BADGE} ● {elapsed} {RESET}"
     if state == "transcribing":
         frame = SPINNER_FRAMES[int(now) % len(SPINNER_FRAMES)]
-        return f"{AMBER_BADGE} {frame} {RESET}"
+        # Match the exact 9-column badge width of " ● MM:SS " so the badge never resizes.
+        return f"{AMBER_BADGE}    {frame}    {RESET}"
     return ""
 
 

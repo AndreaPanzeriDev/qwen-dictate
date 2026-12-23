@@ -71,6 +71,16 @@ class StatuslineTests(unittest.TestCase):
         self.assertTrue(any(ch in out for ch in SPINNER_FRAMES))
         self.assertNotIn("Trascrizione", out)
 
+    def test_recording_and_transcribing_badges_have_same_width(self):
+        import re
+        from qwen_dictate.statusline import format_statusline
+
+        strip_ansi = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s)
+        rec = strip_ansi(format_statusline({"state": "recording", "state_since": 1000}, now=1060))
+        tra = strip_ansi(format_statusline({"state": "transcribing", "state_since": 1000}, now=1060))
+        self.assertEqual(len(rec), 9)
+        self.assertEqual(len(tra), 9)
+
     def test_pretty_hotkey(self):
         from qwen_dictate.config import pretty_hotkey
 

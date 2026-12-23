@@ -64,7 +64,7 @@ export default Plugin.define({
         <Show when={active()} fallback={null}>
           <Show
             when={mode() === "recording"}
-            fallback={<text bg="#b45309" fg="#ffffff">{` ${SPINNER_FRAMES[tick()]} `}</text>}
+            fallback={<text bg="#b45309" fg="#ffffff">{`    ${SPINNER_FRAMES[tick()]}    `}</text>}
           >
             <text bg="#b91c1c" fg="#ffffff">{` ● ${elapsed()} `}</text>
           </Show>
