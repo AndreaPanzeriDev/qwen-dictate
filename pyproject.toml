@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "qwen-dictate"
+version = "0.1.0"
+description = "Push/toggle-to-dictate with local Qwen3-ASR for OpenCode, Claude Code and any focused input."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+authors = [{ name = "Andrea Panzeri" }]
+dependencies = [
+    "transformers>=5.13.0",
+    "torch>=2.6",
+    "accelerate>=1.6",
+    "numpy>=1.26",
+    "sounddevice>=0.5",
+    "soundfile>=0.12",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "huggingface-hub>=0.26",
+    "evdev>=1.7; sys_platform == 'linux'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+qwen-dictate = "qwen_dictate.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["qwen_dictate"]

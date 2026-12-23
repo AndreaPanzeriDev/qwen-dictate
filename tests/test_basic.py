@@ -1,0 +1,53 @@
+import importlib.util
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+gh = _load_module("gnome_hotkey", ROOT / "scripts" / "gnome_hotkey.py")
+
+
+class ConfigTests(unittest.TestCase):
+    def test_clean_transcription_single_line(self):
+        from qwen_dictate.config import clean_transcription
+
+        raw = "  Ciao,\n questo è   un test.\n\nRiga successiva  "
+        self.assertEqual(clean_transcription(raw), "Ciao, questo è un test. Riga successiva")
+
+    def test_clean_transcription_strips_markers(self):
+        from qwen_dictate.config import clean_transcription
+
+        self.assertEqual(clean_transcription("language English<asr_text>Hello world</asr_text>"), "language English Hello world")
+        self.assertEqual(clean_transcription(""), "")
+
+    def test_language_hint(self):
+        with mock.patch.dict(os.environ, {"QWEN_DICTATE_LANGUAGE": "auto"}, clear=False):
+            from qwen_dictate.config import Settings
+
+            self.assertIsNone(Settings().language_hint)
+        with mock.patch.dict(os.environ, {"QWEN_DICTATE_LANGUAGE": "it"}, clear=False):
+            from qwen_dictate.config import Settings
+
+            self.assertEqual(Settings().language_hint, "it")
+
+
+class GnomeHotkeyTests(unittest.TestCase):
+    def test_to_gtk_accelerator(self):
+        self.assertEqual(gh.to_gtk_accelerator("ctrl+alt+space"), "<Primary><Alt>space")
+        self.assertEqual(gh.to_gtk_accelerator("super+shift+V"), "<Super><Shift>v")
+        self.assertEqual(gh.to_gtk_accelerator("F8"), "f8")
+        self.assertEqual(gh.to_gtk_accelerator("<Primary><Alt>space"), "<Primary><Alt>space")
+
+
+if __name__ == "__main__":
+    unittest.main()

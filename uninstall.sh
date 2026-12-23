@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Cleanly uninstall qwen-dictate service, hotkey and files (keeps Hugging Face cache unless --purge).
+set -euo pipefail
+
+PURGE=0
+if [ "${1:-}" = "--purge" ]; then
+  PURGE=1
+fi
+
+OS_NAME="$(uname -s)"
+BIN_DIR="${HOME}/.local/bin"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/qwen-dictate"
+
+if [ "$OS_NAME" = "Darwin" ]; then
+  DATA_DIR="${HOME}/Library/Application Support/qwen-dictate"
+  PLIST="${HOME}/Library/LaunchAgents/dev.andrea.qwen-dictate.plist"
+  launchctl bootout "gui/$(id -u)/dev.andrea.qwen-dictate" 2>/dev/null || true
+  rm -f "${PLIST}"
+  rm -rf "${DATA_DIR}"
+  if [ -f "${HOME}/.hammerspoon/init.lua" ]; then
+    python3 - "${HOME}/.hammerspoon/init.lua" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+begin = "-- BEGIN qwen-dictate (managed by setup.sh)"
+end = "-- END qwen-dictate"
+if begin in text and end in text:
+    s = text.index(begin)
+    e = text.index(end) + len(end)
+    text = text[:s].rstrip() + "\n" + text[e:].lstrip("\n")
+    p.write_text(text, encoding="utf-8")
+PY
+  fi
+  rm -f "${HOME}/.hammerspoon/qwen-dictate.lua"
+  open -g "hammerspoon://reload" 2>/dev/null || true
+else
+  DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/qwen-dictate"
+  systemctl --user disable --now qwen-dictate.service 2>/dev/null || true
+  rm -f "${HOME}/.config/systemd/user/qwen-dictate.service"
+  systemctl --user daemon-reload 2>/dev/null || true
+  REPO_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)/scripts/gnome_hotkey.py"
+  if [ -f "${REPO_SCRIPT}" ]; then
+    python3 "${REPO_SCRIPT}" --remove --command dummy || true
+  fi
+  rm -rf "${DATA_DIR}"
+fi
+
+rm -f "${BIN_DIR}/qwen-dictate"
+if [ "${PURGE}" -eq 1 ]; then
+  rm -rf "${CONFIG_DIR}"
+  echo "Rimossi servizio, hotkey, file applicativi e configurazione."
+else
+  echo "Rimossi servizio, hotkey e file applicativi (configurazione conservata in ${CONFIG_DIR})."
+fi
