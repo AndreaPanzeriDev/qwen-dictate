@@ -55,21 +55,21 @@ class StatuslineTests(unittest.TestCase):
 
         self.assertEqual(format_statusline({"state": "idle", "state_since": 1000}, now=1010), "")
 
-    def test_recording_shows_timer_and_hint(self):
+    def test_recording_shows_only_dot_and_timer(self):
         from qwen_dictate.statusline import format_statusline
 
-        out = format_statusline(
-            {"state": "recording", "state_since": 1000}, now=1075, hotkey_label="Ctrl+Alt+Space"
-        )
+        out = format_statusline({"state": "recording", "state_since": 1000}, now=1075)
         self.assertIn("01:15", out)
-        self.assertIn("Ctrl+Alt+Space", out)
-        self.assertIn("REC", out)
+        self.assertIn("●", out)
+        self.assertNotIn("Registrazione", out)
+        self.assertNotIn("REC", out)
 
-    def test_transcribing_shows_spinner_label(self):
-        from qwen_dictate.statusline import format_statusline
+    def test_transcribing_shows_only_spinner(self):
+        from qwen_dictate.statusline import format_statusline, SPINNER_FRAMES
 
         out = format_statusline({"state": "transcribing", "state_since": 1000}, now=1002)
-        self.assertIn("Trascrizione", out)
+        self.assertTrue(any(ch in out for ch in SPINNER_FRAMES))
+        self.assertNotIn("Trascrizione", out)
 
     def test_pretty_hotkey(self):
         from qwen_dictate.config import pretty_hotkey

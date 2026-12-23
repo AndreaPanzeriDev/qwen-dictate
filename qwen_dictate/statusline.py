@@ -3,11 +3,15 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from .config import load_settings, pretty_hotkey
+from .config import load_settings
 
-RED = "\x1b[1;38;5;203m"
-AMBER = "\x1b[1;38;5;214m"
+# ANSI background/foreground badges (language-neutral: dot+timer and spinner only).
+RED_BADGE = "\x1b[41;97m"
+AMBER_BADGE = "\x1b[43;30m"
 RESET = "\x1b[0m"
+
+# Short braille sequence that advances nicely on Claude Code's 1-second statusLine refresh.
+SPINNER_FRAMES = ("⠋", "⠙", "⠸", "⠴", "⠦", "⠇")
 
 
 def _fmt_elapsed(seconds: float) -> str:
@@ -15,18 +19,18 @@ def _fmt_elapsed(seconds: float) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def format_statusline(status: dict[str, Any], now: float | None = None, hotkey_label: str = "") -> str:
+def format_statusline(status: dict[str, Any], now: float | None = None) -> str:
     """Format the recording indicator for Claude Code's statusLine (empty when idle)."""
     now = time.time() if now is None else now
     state = status.get("state", "idle")
     since = float(status.get("state_since") or now)
     elapsed = _fmt_elapsed(now - since)
-    key = hotkey_label or "hotkey"
 
     if state == "recording":
-        return f"{RED}● REC {elapsed}{RESET} {RED}dettatura attiva · premi {key} per fermare{RESET}"
+        return f"{RED_BADGE} ● {elapsed} {RESET}"
     if state == "transcribing":
-        return f"{AMBER}◐ Trascrizione Qwen in corso…{RESET}"
+        frame = SPINNER_FRAMES[int(now) % len(SPINNER_FRAMES)]
+        return f"{AMBER_BADGE} {frame} {RESET}"
     return ""
 
 
@@ -49,7 +53,7 @@ def cli_statusline() -> int:
     except Exception:
         return 0
 
-    line = format_statusline(data, hotkey_label=pretty_hotkey(settings.hotkey))
+    line = format_statusline(data)
     if line:
         print(line)
     return 0

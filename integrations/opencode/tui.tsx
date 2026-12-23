@@ -7,6 +7,7 @@ import { createSignal, Show } from "solid-js"
 // recording or transcribing with the local qwen-dictate daemon.
 
 const BASE_URL = process.env.QWEN_DICTATE_URL || "http://127.0.0.1:8765"
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
 function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
@@ -21,7 +22,7 @@ export default Plugin.define({
     const [mode, setMode] = createSignal<"idle" | "recording" | "transcribing">("idle")
     const [since, setSince] = createSignal<number>(Date.now())
     const [now, setNow] = createSignal<number>(Date.now())
-    const [hotkey, setHotkey] = createSignal<string>("Ctrl+Alt+Space")
+    const [tick, setTick] = createSignal<number>(0)
     let busy = false
 
     const poll = async () => {
@@ -39,7 +40,6 @@ export default Plugin.define({
           } else if (st !== "idle" && data.state_since) {
             setSince(Number(data.state_since) * 1000)
           }
-          if (data.hotkey_label) setHotkey(String(data.hotkey_label))
         }
       } catch {
         setMode("idle")
@@ -49,27 +49,32 @@ export default Plugin.define({
     }
 
     void poll()
-    const timer = setInterval(() => {
+    const pollTimer = setInterval(() => void poll(), 1000)
+    const animTimer = setInterval(() => {
       setNow(Date.now())
-      void poll()
-    }, 1000)
+      setTick((t) => (t + 1) % SPINNER_FRAMES.length)
+    }, 120)
 
     const active = () => mode() !== "idle"
     const elapsed = () => formatElapsed((now() - since()) / 1000)
-    const label = () =>
-      mode() === "recording"
-        ? ` ● Registrazione ${elapsed()} `
-        : ` ◐ Trascrizione Qwen… `
 
     context.ui.slot({
       append: "prompt.footer",
       render: () => (
         <Show when={active()} fallback={null}>
-          <text bg={mode() === "recording" ? "#b91c1c" : "#78350f"} fg="#ffffff">{label()}</text>
+          <Show
+            when={mode() === "recording"}
+            fallback={<text bg="#b45309" fg="#ffffff">{` ${SPINNER_FRAMES[tick()]} `}</text>}
+          >
+            <text bg="#b91c1c" fg="#ffffff">{` ● ${elapsed()} `}</text>
+          </Show>
         </Show>
       ),
     })
 
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(pollTimer)
+      clearInterval(animTimer)
+    }
   },
 })
