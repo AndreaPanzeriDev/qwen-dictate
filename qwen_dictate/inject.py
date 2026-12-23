@@ -42,7 +42,17 @@ class Clipboard:
         else:
             raise RuntimeError("No clipboard utility found (need wl-copy or xclip)")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        proc.communicate(input=text.encode("utf-8"), timeout=3)
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(text.encode("utf-8"))
+            proc.stdin.close()
+            # On Wayland wl-copy forks a background process to serve the selection;
+            # never block/fail the dictation on clipboard handoff timing.
+            proc.wait(timeout=0.6)
+        except subprocess.TimeoutExpired:
+            pass
+        except BrokenPipeError:
+            pass
 
 
 class LinuxUInputKeyboard:
@@ -67,8 +77,8 @@ class LinuxUInputKeyboard:
         for ch in "abcdefghijklmnopqrstuvwxyz":
             keys.add(getattr(ecodes, f"KEY_{ch.upper()}"))
         self.ui = UInput({ecodes.EV_KEY: sorted(keys)}, name="qwen-dictate-virtual-keyboard", vendor=0x1D6B, product=0x0104, version=1)
-        # Give udev/libinput a moment to register the virtual keyboard on first creation.
-        time.sleep(0.4)
+        # Give udev/libinput/compositor a moment to register the virtual keyboard on first creation.
+        time.sleep(0.8)
 
     def key_code(self, name: str) -> int:
         mapping = {
@@ -115,6 +125,16 @@ def _get_linux_keyboard() -> LinuxUInputKeyboard:
         if _keyboard is None:
             _keyboard = LinuxUInputKeyboard()
         return _keyboard
+
+
+def warmup_keyboard() -> None:
+    """Create the virtual uinput keyboard ahead of time so the first paste is instant."""
+    if sys.platform != "linux":
+        return
+    try:
+        _get_linux_keyboard()
+    except Exception:
+        pass
 
 
 def _send_paste_keystroke_linux(paste_keys: str) -> None:

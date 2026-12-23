@@ -12,7 +12,7 @@ from fastapi import Body, FastAPI
 from .audio import Recorder, list_input_devices
 from .config import Settings, load_settings
 from .engine import Transcriber
-from .inject import inject_text
+from .inject import inject_text, warmup_keyboard
 from .notify import notify, play_cue
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -177,6 +177,7 @@ class DictationService:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     service: DictationService = app.state.service
+    threading.Thread(target=warmup_keyboard, daemon=True).start()
     threading.Thread(target=service.preload_model, daemon=True).start()
     yield
 
