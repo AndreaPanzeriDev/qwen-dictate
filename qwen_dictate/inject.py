@@ -186,8 +186,8 @@ def _send_paste_keystroke_macos(paste_keys: str) -> None:
     subprocess.run(["osascript", "-e", script], check=True, timeout=4)
 
 
-def inject_text(text: str, paste_keys: str, auto_enter: bool = False) -> None:
-    """Paste text into the currently focused input and restore the previous clipboard."""
+def inject_text(text: str, paste_keys: str, auto_enter: bool = False, keep_clipboard: bool = False) -> None:
+    """Paste text into the currently focused input and (optionally) restore the previous clipboard."""
     if not text:
         return
     clipboard = Clipboard()
@@ -212,7 +212,7 @@ def inject_text(text: str, paste_keys: str, auto_enter: bool = False) -> None:
             kb = _get_linux_keyboard()
             kb.press_codes([kb.key_code("enter")])
 
-    if previous is not None and previous != text:
+    if not keep_clipboard and previous is not None and previous != text:
         def restore() -> None:
             try:
                 if clipboard.get() == text:

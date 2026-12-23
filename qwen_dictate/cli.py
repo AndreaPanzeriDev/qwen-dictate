@@ -10,8 +10,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .config import load_settings
+from .config import load_settings, pretty_hotkey
 from .notify import notify, play_cue
+from .statusline import cli_statusline
 
 
 def _http(method: str, path: str, payload: dict | None = None, timeout: float = 240.0) -> dict:
@@ -50,7 +51,7 @@ def cmd_toggle(args: argparse.Namespace) -> int:
     if not is_mac:
         if state == "recording":
             play_cue("start", settings.sounds)
-            notify("Qwen Dictate 🎙️", "Registrazione in corso… premi di nuovo Ctrl+Alt+Space per trascrivere")
+            notify("Qwen Dictate 🎙️", f"Registrazione in corso… ({pretty_hotkey(settings.hotkey)} per fermare)", timeout_ms=1500)
         elif state == "loading":
             notify("Qwen Dictate", "Modello in caricamento, riprova tra qualche secondo…")
         elif state == "busy":
@@ -204,6 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("file", help="Percorso del file WAV/audio")
     tr.set_defaults(func=cmd_transcribe)
     sub.add_parser("doctor", help="Diagnostica permessi, microfono, GPU, hotkey e daemon").set_defaults(func=cmd_doctor)
+    sub.add_parser("statusline", help="Stampa l'indicatore per la statusLine di Claude Code").set_defaults(func=lambda args: cli_statusline())
     return parser
 
 

@@ -49,5 +49,34 @@ class GnomeHotkeyTests(unittest.TestCase):
         self.assertEqual(gh.to_gtk_accelerator("<Primary><Alt>space"), "<Primary><Alt>space")
 
 
+class StatuslineTests(unittest.TestCase):
+    def test_idle_is_invisible(self):
+        from qwen_dictate.statusline import format_statusline
+
+        self.assertEqual(format_statusline({"state": "idle", "state_since": 1000}, now=1010), "")
+
+    def test_recording_shows_timer_and_hint(self):
+        from qwen_dictate.statusline import format_statusline
+
+        out = format_statusline(
+            {"state": "recording", "state_since": 1000}, now=1075, hotkey_label="Ctrl+Alt+Space"
+        )
+        self.assertIn("01:15", out)
+        self.assertIn("Ctrl+Alt+Space", out)
+        self.assertIn("REC", out)
+
+    def test_transcribing_shows_spinner_label(self):
+        from qwen_dictate.statusline import format_statusline
+
+        out = format_statusline({"state": "transcribing", "state_since": 1000}, now=1002)
+        self.assertIn("Trascrizione", out)
+
+    def test_pretty_hotkey(self):
+        from qwen_dictate.config import pretty_hotkey
+
+        self.assertEqual(pretty_hotkey("ctrl+alt+space"), "Ctrl+Alt+Space")
+        self.assertEqual(pretty_hotkey("super+f8"), "Super+F8")
+
+
 if __name__ == "__main__":
     unittest.main()

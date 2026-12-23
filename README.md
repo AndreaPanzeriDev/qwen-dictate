@@ -13,6 +13,19 @@ Usa il modello **Qwen3-ASR-1.7B** (`Qwen/Qwen3-ASR-1.7B-hf`, supporto nativo Tra
 
 Il modello resta caricato in memoria in un **daemon locale persistente** (`127.0.0.1:8765`): non devi aspettare il caricamento di 4 GB di pesi a ogni frase.
 
+## Indicatori di registrazione e testo sempre visibile
+
+`setup.sh` configura automaticamente (preservando tutte le tue altre impostazioni e salvando un backup dei valori originali per `uninstall.sh`):
+
+### OpenCode
+- **Testo in chiaro (niente chip `[Pasted ~N lines]`)**: in `~/.config/opencode/cli.json` imposta `"prompt": { "paste": "full" }`. Per impostazione predefinita OpenCode trasforma in chip anche i testi su riga singola oltre **150 caratteri**; con `"full"` il dettato viene sempre inserito per intero nella barra e puoi leggerlo e correggerlo prima di premere Invio.
+  - Nota: l'impostazione vale anche per i paste manuali che fai normalmente in OpenCode. Per ripristinare il comportamento precedente basta togliere `"prompt.paste"` o rimetterlo a `"compact"`.
+- **Indicatore dentro l'interfaccia**: installa un piccolo plugin TUI in `~/.config/opencode/plugins/qwen-dictate/` che interroga il daemon locale ogni secondo. È **completamente invisibile quando non registri** e mostra un badge rosso `● Registrazione MM:SS` nel footer della barra di input (o giallo `◐ Trascrizione Qwen…` durante l'inferenza). Funziona identico su Linux e macOS.
+
+### Claude Code
+- **Paste in chiaro**: per impostazione predefinita Claude Code non compatta i testi sotto gli **800 caratteri** e massimo 3 righe, quindi i dettati normali sono già inseriti interi. Se detti testi oltre 750 caratteri il daemon **non ripristina subito la clipboard**: in caso di chip `[Pasted text #N]` ti basta ripremere `Ctrl+Shift+V` per espanderlo in chiaro sul posto.
+- **Indicatore nativo `statusLine`**: in `~/.claude/settings.json` aggiunge una `statusLine` che esegue `qwen-dictate statusline` ogni secondo (`refreshInterval: 1`). Mostra in rosso brillante `● REC MM:SS dettatura attiva · premi Ctrl+Alt+Space per fermare` mentre registri, in giallo durante la trascrizione, e **non stampa nulla quando è inattivo**. Funziona identico su Linux e macOS.
+
 ## Requisiti
 
 - **Ubuntu / Linux**: Ubuntu 22.04+ (testato su Ubuntu con GNOME Wayland). Dipendenze di sistema: `libportaudio2`, `libsndfile1`, `wl-clipboard` (o `xclip`), `libnotify-bin` — `setup.sh` le installa automaticamente solo se mancano.
@@ -70,7 +83,7 @@ Se usi **KDE, i3, Sway** o un altro DE, `setup.sh` installa daemon e wrapper ma 
 
 `setup.sh` crea:
 - un piccolo `.app` wrapper (`QwenDictate.app`) eseguito da un **LaunchAgent** (`dev.andrea.qwen-dictate`), così macOS può attribuire correttamente il permesso Microfono;
-- la configurazione di **Hammerspoon** (`~/.hammerspoon/qwen-dictate.lua` + blocco gestito in `init.lua`) che intercetta la hotkey, mostra gli alert a schermo, suona e incolla con `Cmd+V` nell'app attiva.
+- la configurazione di **Hammerspoon** (`~/.hammerspoon/qwen-dictate.lua` + blocco gestito in `init.lua`) che intercetta la hotkey, suona e incolla con `Cmd+V` nell'app attiva, con una piccola icona `🎙️` nella menu bar durante la registrazione (l'indicatore completo rosso/giallo è già dentro OpenCode e Claude Code).
 
 **Permessi da concedere (solo la prima volta):**
 1. **Accessibilità**: *System Settings → Privacy & Security → Accessibility* → abilita **Hammerspoon**.
@@ -110,6 +123,7 @@ Modifica `~/.config/qwen-dictate/config.env` e riavvia il servizio:
 | `QWEN_DICTATE_AUTO_ENTER` | `false` | Se `true`, preme Invio subito dopo aver incollato |
 | `QWEN_DICTATE_MAX_SECONDS` | `300` | Dopo questo tempo la registrazione si ferma e trascrive da sola |
 | `QWEN_DICTATE_SOUNDS` | `true` | Cue sonori inizio/fine |
+| `QWEN_DICTATE_HOTKEY` | `ctrl+alt+space` | Hotkey mostrata nei messaggi dell'indicatore |
 
 Dopo aver modificato `config.env`:
 - **Linux**: `systemctl --user restart qwen-dictate`

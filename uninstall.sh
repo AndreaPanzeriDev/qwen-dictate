@@ -10,9 +10,18 @@ fi
 OS_NAME="$(uname -s)"
 BIN_DIR="${HOME}/.local/bin"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/qwen-dictate"
-
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
 if [ "$OS_NAME" = "Darwin" ]; then
   DATA_DIR="${HOME}/Library/Application Support/qwen-dictate"
+else
+  DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/qwen-dictate"
+fi
+
+if [ -n "${REPO_DIR}" ] && [ -f "${REPO_DIR}/scripts/integrations.py" ]; then
+  python3 "${REPO_DIR}/scripts/integrations.py" uninstall --repo-dir "${REPO_DIR}" --data-dir "${DATA_DIR}" --bin-dir "${BIN_DIR}" || true
+fi
+
+if [ "$OS_NAME" = "Darwin" ]; then
   PLIST="${HOME}/Library/LaunchAgents/dev.andrea.qwen-dictate.plist"
   launchctl bootout "gui/$(id -u)/dev.andrea.qwen-dictate" 2>/dev/null || true
   rm -f "${PLIST}"
@@ -35,7 +44,6 @@ PY
   rm -f "${HOME}/.hammerspoon/qwen-dictate.lua"
   open -g "hammerspoon://reload" 2>/dev/null || true
 else
-  DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/qwen-dictate"
   systemctl --user disable --now qwen-dictate.service 2>/dev/null || true
   rm -f "${HOME}/.config/systemd/user/qwen-dictate.service"
   systemctl --user daemon-reload 2>/dev/null || true

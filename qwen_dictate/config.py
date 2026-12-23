@@ -88,6 +88,7 @@ class Settings:
     input_device: str = field(default_factory=lambda: os.environ.get("QWEN_DICTATE_INPUT_DEVICE", "").strip())
     host: str = field(default_factory=lambda: os.environ.get("QWEN_DICTATE_HOST", DEFAULT_HOST))
     port: int = field(default_factory=lambda: int(os.environ.get("QWEN_DICTATE_PORT", str(DEFAULT_PORT))))
+    hotkey: str = field(default_factory=lambda: os.environ.get("QWEN_DICTATE_HOTKEY", "ctrl+alt+space"))
     paste_keys: str = field(
         default_factory=lambda: os.environ.get(
             "QWEN_DICTATE_PASTE_KEYS",
@@ -117,6 +118,24 @@ class Settings:
     @property
     def base_url(self) -> str:
         return f"http://{self.host}:{self.port}"
+
+
+def pretty_hotkey(combo: str) -> str:
+    import re
+
+    names = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "super": "Super", "cmd": "Cmd", "space": "Space"}
+    parts = []
+    for raw in combo.split("+"):
+        p = raw.strip().lower()
+        if not p:
+            continue
+        if p in names:
+            parts.append(names[p])
+        elif len(p) == 1 or re.fullmatch(r"f\d+", p):
+            parts.append(p.upper())
+        else:
+            parts.append(p.capitalize())
+    return "+".join(parts)
 
 
 def load_settings() -> Settings:

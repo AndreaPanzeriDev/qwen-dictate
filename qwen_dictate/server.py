@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import sys
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import uvicorn
 from fastapi import Body, FastAPI
 
 from .audio import Recorder, list_input_devices
-from .config import Settings, load_settings
+from .config import Settings, load_settings, pretty_hotkey
 from .engine import Transcriber
 from .inject import inject_text, warmup_keyboard
 from .notify import notify, play_cue
@@ -25,6 +26,7 @@ class DictationService:
         self.recorder = Recorder()
         self.transcriber = Transcriber(settings)
         self.state = "idle"  # idle | recording | transcribing
+        self.state_since = time.time()
         self.state_lock = threading.RLock()
         self.last_text = ""
         self.last_error: str | None = None
@@ -45,6 +47,7 @@ class DictationService:
             return {
                 "status": "ok",
                 "state": self.state,
+                "state_since": self.state_since,
                 "model_loaded": self.transcriber.is_loaded,
                 "model_id": self.settings.model_id,
                 "device": self.transcriber.device,
@@ -52,6 +55,7 @@ class DictationService:
                 "last_error": self.last_error,
                 "last_text": self.last_text,
                 "language_setting": self.settings.language,
+                "hotkey_label": pretty_hotkey(self.settings.hotkey),
             }
 
     def toggle(self, inject: bool | None = None, feedback: bool | None = None) -> dict:
@@ -80,6 +84,7 @@ class DictationService:
                         play_cue("error", self.settings.sounds)
                     return {"state": "error", "message": f"Cannot open microphone: {exc}"}
                 self.state = "recording"
+                self.state_since = time.time()
                 self.last_error = None
                 logger.info("Recording started")
                 return {"state": "recording"}
@@ -99,6 +104,7 @@ class DictationService:
             if self.state != "recording":
                 return {"state": self.state}
             self.state = "transcribing"
+            self.state_since = time.time()
 
         try:
             audio, duration = self.recorder.stop()
@@ -111,6 +117,7 @@ class DictationService:
         if duration < self.settings.min_seconds:
             with self.state_lock:
                 self.state = "idle"
+                self.state_since = time.time()
             return {"state": "empty", "message": f"Recording too short ({duration:.2f}s)"}
 
         try:
@@ -131,6 +138,7 @@ class DictationService:
         finally:
             with self.state_lock:
                 self.state = "idle"
+                self.state_since = time.time()
 
         if not text:
             if feedback:
@@ -141,7 +149,7 @@ class DictationService:
         inject_error = None
         if inject:
             try:
-                inject_text(text, self.settings.paste_keys, self.settings.auto_enter)
+                inject_text(text, self.settings.paste_keys, self.settings.auto_enter, keep_clipboard=len(text) > 750)
             except Exception as exc:
                 inject_error = str(exc)
                 logger.exception("Text injection failed")
@@ -149,6 +157,12 @@ class DictationService:
                     "Qwen Dictate — Errore incolla",
                     f"Testo negli appunti? Errore: {str(exc)[:100]}",
                 )
+
+        # On very long dictations keep the text in the clipboard so Claude Code's
+        # "paste again to expand" works if the paste was folded into a chip.
+        long_text = len(text) > 750
+        if long_text and not inject_error:
+            notify("Qwen Dictate", "Testo lungo (>750 caratteri): se incollato come chip, ripremi Ctrl+Shift+V per espanderlo", timeout_ms=4500)
 
         if feedback:
             play_cue("done", self.settings.sounds)
@@ -169,6 +183,7 @@ class DictationService:
             if self.state == "recording":
                 self.recorder.cancel()
                 self.state = "idle"
+                self.state_since = time.time()
                 logger.info("Recording cancelled")
                 return {"state": "idle", "cancelled": True}
             return {"state": self.state, "cancelled": False}
