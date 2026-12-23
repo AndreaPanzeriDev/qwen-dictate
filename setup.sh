@@ -67,12 +67,16 @@ export PATH="${BIN_DIR}:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 echo "==> qwen-dictate setup (${OS_NAME})"
 
 # 1. System packages / dependencies
+has_shared_lib() {
+  find /lib /usr/lib -maxdepth 4 -name "$1" -print -quit 2>/dev/null | grep -q .
+}
+
 install_linux_system_deps() {
   local missing_pkgs=()
-  if ! ldconfig -p 2>/dev/null | grep -q "libportaudio.so.2"; then
+  if ! has_shared_lib "libportaudio.so.2"; then
     missing_pkgs+=(libportaudio2)
   fi
-  if ! ldconfig -p 2>/dev/null | grep -q "libsndfile.so.1"; then
+  if ! has_shared_lib "libsndfile.so.1"; then
     missing_pkgs+=(libsndfile1)
   fi
   if ! command -v wl-copy >/dev/null 2>&1 && ! command -v xclip >/dev/null 2>&1; then
@@ -146,6 +150,7 @@ if [ ! -f "${CONFIG_FILE}" ]; then
 # Configurazione qwen-dictate
 QWEN_DICTATE_MODEL="${MODEL_ID}"
 QWEN_DICTATE_DEVICE="auto"
+QWEN_DICTATE_HOTKEY="${HOTKEY}"
 QWEN_DICTATE_LANGUAGE="auto"
 QWEN_DICTATE_PROMPT="Vocabulary: OpenCode, Claude Code, GitHub, Python, TypeScript, JavaScript, Docker, Kubernetes, Linux, macOS, git."
 QWEN_DICTATE_MAX_NEW_TOKENS="512"
@@ -158,11 +163,16 @@ QWEN_DICTATE_SOUNDS="true"
 QWEN_DICTATE_NOTIFICATIONS="true"
 EOF
 else
-  # If user explicitly passed --model, update it in config
   if ! grep -q "QWEN_DICTATE_MODEL=" "${CONFIG_FILE}"; then
     echo "QWEN_DICTATE_MODEL=\"${MODEL_ID}\"" >> "${CONFIG_FILE}"
   fi
+  if ! grep -q "QWEN_DICTATE_HOTKEY=" "${CONFIG_FILE}"; then
+    echo "QWEN_DICTATE_HOTKEY=\"${HOTKEY}\"" >> "${CONFIG_FILE}"
+  fi
 fi
+
+# Main human-friendly TOML settings file (preserves existing customizations; imports legacy config.env values)
+"${VENV_DIR}/bin/python" -c "from qwen_dictate.config import write_default_config; write_default_config()"
 
 # 5. Wrapper executable in ~/.local/bin/qwen-dictate
 cat > "${BIN_DIR}/qwen-dictate" <<EOF
@@ -178,7 +188,10 @@ if [ "${DO_DOWNLOAD}" -eq 1 ]; then
   "${VENV_DIR}/bin/python" -c "from huggingface_hub import snapshot_download; snapshot_download('${MODEL_ID}')"
 fi
 
-# 7. Background service + global hotkey per OS
+# 7. OpenCode & Claude Code native integrations (prompt.paste=full, TUI indicator, statusLine)
+python3 "${REPO_DIR}/scripts/integrations.py" install --repo-dir "${REPO_DIR}" --data-dir "${DATA_DIR}" --bin-dir "${BIN_DIR}"
+
+# 8. Background service + global hotkey per OS
 setup_linux() {
   local unit_dir="${HOME}/.config/systemd/user"
   mkdir -p "${unit_dir}"

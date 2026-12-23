@@ -42,7 +42,17 @@ class Clipboard:
         else:
             raise RuntimeError("No clipboard utility found (need wl-copy or xclip)")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        proc.communicate(input=text.encode("utf-8"), timeout=3)
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(text.encode("utf-8"))
+            proc.stdin.close()
+            # On Wayland wl-copy forks a background process to serve the selection;
+            # never block/fail the dictation on clipboard handoff timing.
+            proc.wait(timeout=0.6)
+        except subprocess.TimeoutExpired:
+            pass
+        except BrokenPipeError:
+            pass
 
 
 class LinuxUInputKeyboard:
@@ -67,8 +77,8 @@ class LinuxUInputKeyboard:
         for ch in "abcdefghijklmnopqrstuvwxyz":
             keys.add(getattr(ecodes, f"KEY_{ch.upper()}"))
         self.ui = UInput({ecodes.EV_KEY: sorted(keys)}, name="qwen-dictate-virtual-keyboard", vendor=0x1D6B, product=0x0104, version=1)
-        # Give udev/libinput a moment to register the virtual keyboard on first creation.
-        time.sleep(0.4)
+        # Give udev/libinput/compositor a moment to register the virtual keyboard on first creation.
+        time.sleep(0.8)
 
     def key_code(self, name: str) -> int:
         mapping = {
@@ -115,6 +125,16 @@ def _get_linux_keyboard() -> LinuxUInputKeyboard:
         if _keyboard is None:
             _keyboard = LinuxUInputKeyboard()
         return _keyboard
+
+
+def warmup_keyboard() -> None:
+    """Create the virtual uinput keyboard ahead of time so the first paste is instant."""
+    if sys.platform != "linux":
+        return
+    try:
+        _get_linux_keyboard()
+    except Exception:
+        pass
 
 
 def _send_paste_keystroke_linux(paste_keys: str) -> None:
@@ -166,8 +186,8 @@ def _send_paste_keystroke_macos(paste_keys: str) -> None:
     subprocess.run(["osascript", "-e", script], check=True, timeout=4)
 
 
-def inject_text(text: str, paste_keys: str, auto_enter: bool = False) -> None:
-    """Paste text into the currently focused input and restore the previous clipboard."""
+def inject_text(text: str, paste_keys: str, auto_enter: bool = False, keep_clipboard: bool = False) -> None:
+    """Paste text into the currently focused input and (optionally) restore the previous clipboard."""
     if not text:
         return
     clipboard = Clipboard()
@@ -192,7 +212,7 @@ def inject_text(text: str, paste_keys: str, auto_enter: bool = False) -> None:
             kb = _get_linux_keyboard()
             kb.press_codes([kb.key_code("enter")])
 
-    if previous is not None and previous != text:
+    if not keep_clipboard and previous is not None and previous != text:
         def restore() -> None:
             try:
                 if clipboard.get() == text:
