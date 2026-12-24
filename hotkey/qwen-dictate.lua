@@ -18,7 +18,7 @@ local function setMenubar(symbol)
   end
   if symbol == nil then
     if menubar then
-      menubar:returnToMenuBar()
+      menubar:removeFromMenuBar()
     end
     return
   end
@@ -29,10 +29,11 @@ local function setMenubar(symbol)
     end
   end
   if menubar then
+    menubar:returnToMenuBar()
     menubar:setTitle(symbol)
     menubar:setMenu({
       { title = "Cancel dictation", fn = function()
-        hs.http.asyncGet(M.baseUrl .. "/cancel", {}, function() end)
+        hs.http.asyncPost(M.baseUrl .. "/cancel", "", {}, function() end)
         setMenubar(nil)
       end },
     })

@@ -42,7 +42,11 @@ if begin in text and end in text:
 PY
   fi
   rm -f "${HOME}/.hammerspoon/qwen-dictate.lua"
-  open -g "hammerspoon://reload" 2>/dev/null || true
+  # Restart Hammerspoon (only if it is running) so the hotkey is really gone.
+  if killall Hammerspoon 2>/dev/null; then
+    sleep 1
+    open -g -a Hammerspoon || true
+  fi
 else
   systemctl --user disable --now qwen-dictate.service 2>/dev/null || true
   rm -f "${HOME}/.config/systemd/user/qwen-dictate.service"
