@@ -11,7 +11,7 @@ It uses the **Qwen3-ASR-1.7B** model (`Qwen/Qwen3-ASR-1.7B-hf`, native Transform
 3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **inserted directly into the input bar** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment). With iTerm2 on macOS it always goes to the session where you started dictating, even if you switched to another one in the meantime ([details](#several-sessions-at-once)).
 4. The text stays in the input bar: you can edit it and then press Enter yourself (it is never submitted automatically by default).
 
-The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:8765`), so you do not have to wait for 4 GB of weights to load at every sentence.
+The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:8765`), so you do not have to wait for 4 GB of weights to load at every sentence. After 10 minutes without dictations it is unloaded to free that memory ([details](#memory-usage)).
 
 ## Recording indicators and always-visible text
 
@@ -177,11 +177,15 @@ finish_file = "/home/you/Sounds/ding.wav"   # on macOS: "/Users/you/Sounds/ding.
 ```
 
 ### Model and other settings (top-level keys)
-`model`, `device` (`auto`/`cuda`/`mps`/`cpu`), `language` (`auto`/`Italian`/`English`…), `prompt` (technical vocabulary), `hotkey`, `input_device` (microphone index or name from `qwen-dictate devices`), `max_seconds`, `paste_keys` (`ctrl+shift+v`, or `ctrl+v` in VS Code), `auto_enter`, `notifications`.
+`model`, `device` (`auto`/`cuda`/`mps`/`cpu`), `language` (`auto`/`Italian`/`English`…), `prompt` (technical vocabulary), `hotkey`, `unload_after_minutes` ([see below](#memory-usage)), `input_device` (microphone index or name from `qwen-dictate devices`), `max_seconds`, `paste_keys` (`ctrl+shift+v`, or `ctrl+v` in VS Code), `auto_enter`, `notifications`.
 
 Only `model` and `device` require restarting the service to reload the weights:
 - **Linux**: `systemctl --user restart qwen-dictate`
 - **macOS**: `launchctl kickstart -k gui/$(id -u)/dev.andrea.qwen-dictate`
+
+### Memory usage
+
+With the 1.7B model on Apple Silicon the daemon uses about 5 GB while in use and about 0.5 GB once the model is unloaded. Unloading happens after `unload_after_minutes` (default `10`) without dictations; the next dictation starts recording immediately and takes a few seconds longer to transcribe, because the model is loaded again. Set `unload_after_minutes = 0` to always keep it in memory, or use the lighter `Qwen/Qwen3-ASR-0.6B-hf` model. If your `config.toml` does not have this key yet, add it at the top, before `[badge]`.
 
 ## Uninstallation
 

@@ -76,7 +76,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(json.dumps({"status": "unreachable", "error": str(exc)}))
         return 1
     print(json.dumps(resp, indent=2, ensure_ascii=False))
-    return 0 if resp.get("model_loaded") else 1
+    return 0 if resp.get("model_loaded") or resp.get("model_unloaded") else 1
 
 
 def cmd_devices(args: argparse.Namespace) -> int:
@@ -184,7 +184,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     try:
         st = _http("GET", "/status", timeout=5)
-        check("Daemon reachable", True, f"state={st['state']} model_loaded={st['model_loaded']} device={st['device']}")
+        check("Daemon reachable", True, f"state={st['state']} model_loaded={st['model_loaded']} device={st['device']}"
+              + (" (model unloaded while unused)" if st.get("model_unloaded") else ""))
         if st.get("load_error"):
             check("Model loading", False, st["load_error"])
     except Exception as exc:

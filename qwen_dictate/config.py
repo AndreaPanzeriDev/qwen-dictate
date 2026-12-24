@@ -108,6 +108,7 @@ _FIELD_SPECS = [
     ("max_new_tokens", None, "max_new_tokens", "QWEN_DICTATE_MAX_NEW_TOKENS", int, 512),
     ("max_seconds", None, "max_seconds", "QWEN_DICTATE_MAX_SECONDS", int, 300),
     ("min_seconds", None, "min_seconds", "QWEN_DICTATE_MIN_SECONDS", float, 0.3),
+    ("unload_after_minutes", None, "unload_after_minutes", "QWEN_DICTATE_UNLOAD_AFTER_MINUTES", float, 10.0),
     ("input_device", None, "input_device", "QWEN_DICTATE_INPUT_DEVICE", str, ""),
     ("host", None, "host", "QWEN_DICTATE_HOST", str, DEFAULT_HOST),
     ("port", None, "port", "QWEN_DICTATE_PORT", int, DEFAULT_PORT),
@@ -228,6 +229,7 @@ device = {q(v["device"])}              # auto | cuda | mps | cpu
 language = {q(v["language"])}          # auto | Italian | English | it | en ...
 prompt = {q(v["prompt"])}              # technical vocabulary hinted to the model
 hotkey = {q(v["hotkey"])}              # combination shown in messages
+unload_after_minutes = {v["unload_after_minutes"]:g}  # free the model memory when unused for this long, 0 = never
 
 # Recording
 input_device = {q(v["input_device"])}  # "" = default microphone, or index/name from 'qwen-dictate devices'

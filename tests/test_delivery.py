@@ -33,7 +33,7 @@ class ServiceTargetTests(unittest.TestCase):
         from qwen_dictate.config import load_settings
 
         self.service = server.DictationService(load_settings())
-        self.service.recorder = mock.Mock()
+        self.service.recorder = mock.Mock(stuck=False)
         self.service.recorder.stop.return_value = ("audio", 5.0)
         self.service.transcriber = mock.Mock(is_loaded=True, load_error=None, device="cpu")
         self.service.transcriber.transcribe_array.return_value = {"text": "hello", "language": "English"}
