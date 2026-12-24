@@ -3,6 +3,7 @@
 -- focused input (OpenCode / Claude Code TUIs show their own inline status too).
 
 local M = {}
+local overlay = nil -- on-screen badge, loaded by M.bind()
 
 M.baseUrl = os.getenv("QWEN_DICTATE_URL") or "http://127.0.0.1:8765"
 M.menubarEnabled = true
@@ -13,6 +14,13 @@ local prevClipboard = nil
 local pollTimer = nil
 
 local function setMenubar(symbol)
+  if overlay then
+    if symbol then
+      overlay.start(M.baseUrl)
+    else
+      overlay.stop()
+    end
+  end
   if not M.menubarEnabled then
     return
   end
@@ -104,6 +112,7 @@ function M.toggle()
 end
 
 function M.bind(mods, key)
+  overlay = require("qwen-dictate-overlay")
   hs.hotkey.bind(mods, key, function()
     M.toggle()
   end)

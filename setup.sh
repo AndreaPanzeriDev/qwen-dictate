@@ -293,6 +293,7 @@ EOF
   local hs_dir="${HOME}/.hammerspoon"
   mkdir -p "${hs_dir}"
   cp "${REPO_DIR}/hotkey/qwen-dictate.lua" "${hs_dir}/qwen-dictate.lua"
+  cp "${REPO_DIR}/hotkey/qwen-dictate-overlay.lua" "${hs_dir}/qwen-dictate-overlay.lua"
 
   local lua_call
   lua_call="$(python3 - "$HOTKEY" <<'PY'
