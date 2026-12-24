@@ -17,6 +17,15 @@ const DEFAULT_UI = {
   transcribing_icon: "•••",
 }
 
+// Same rule as is_dictation_target() in qwen_dictate/statusline.py: show the badge
+// only where the dictation started, or everywhere when the origin is unknown.
+function isDictationTarget(target: any): boolean {
+  if (!target) return true
+  if (target.session) return (process.env.ITERM_SESSION_ID || "").split(":").pop() === target.session
+  const ownApp = process.env.__CFBundleIdentifier
+  return !ownApp || !target.app || ownApp === target.app
+}
+
 function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   const mm = String(Math.floor(s / 60)).padStart(2, "0")
@@ -48,7 +57,8 @@ export default Plugin.define({
         const res = await fetch(`${BASE_URL}/status`, { signal: AbortSignal.timeout(900) })
         if (res.ok) {
           const data: any = await res.json()
-          const st = data.state === "recording" || data.state === "transcribing" ? data.state : "idle"
+          const running = data.state === "recording" || data.state === "transcribing"
+          const st = running && isDictationTarget(data.target) ? data.state : "idle"
           const prev = mode()
           setMode(st)
           if (st !== prev) {

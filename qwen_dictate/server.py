@@ -30,6 +30,9 @@ class DictationService:
         self.state_lock = threading.RLock()
         self.last_text = ""
         self.last_error: str | None = None
+        self.target: dict | None = None  # app/session where the current dictation started
+        self.result_id = 0  # incremented for every transcription that produced text
+        self.result_target: dict | None = None
 
     def preload_model(self) -> None:
         try:
@@ -54,12 +57,15 @@ class DictationService:
                 "load_error": self.transcriber.load_error,
                 "last_error": self.last_error,
                 "last_text": self.last_text,
+                "result_id": self.result_id,
+                "result_target": self.result_target,
+                "target": self.target if self.state != "idle" else None,
                 "language_setting": self.settings.language,
                 "hotkey_label": pretty_hotkey(self.settings.hotkey),
                 "ui": load_settings().ui_dict(),
             }
 
-    def toggle(self, inject: bool | None = None, feedback: bool | None = None) -> dict:
+    def toggle(self, inject: bool | None = None, feedback: bool | None = None, target: dict | None = None) -> dict:
         inject = self._inject_default() if inject is None else inject
         feedback = True if feedback is None else feedback
 
@@ -88,9 +94,10 @@ class DictationService:
                 self.state = "recording"
                 self.state_since = time.time()
                 self.last_error = None
+                self.target = target
                 logger.info("Recording started")
                 play_cue("start", s)
-                return {"state": "recording"}
+                return {"state": "recording", "result_id": self.result_id}
 
         # Currently recording -> stop and transcribe outside the state lock.
         return self.finish_recording(inject=inject, feedback=feedback)
@@ -108,6 +115,7 @@ class DictationService:
                 return {"state": self.state}
             self.state = "transcribing"
             self.state_since = time.time()
+            target = self.target
 
         try:
             audio, duration = self.recorder.stop()
@@ -131,6 +139,10 @@ class DictationService:
             with self.state_lock:
                 self.last_text = text
                 self.last_error = None
+                if text:
+                    self.result_id += 1
+                    self.result_target = target
+                result_id = self.result_id
             logger.info("Transcribed (%.2fs audio, lang=%s): %s", duration, result.get("language"), text)
         except Exception as exc:
             logger.exception("Transcription failed")
@@ -154,7 +166,7 @@ class DictationService:
         inject_error = None
         if inject:
             try:
-                inject_text(text, s.paste_keys, s.auto_enter, keep_clipboard=len(text) > 750)
+                inject_text(text, s.paste_keys, s.auto_enter)
             except Exception as exc:
                 inject_error = str(exc)
                 logger.exception("Text injection failed")
@@ -162,12 +174,6 @@ class DictationService:
                     "Qwen Dictate — Paste error",
                     f"Text may be in the clipboard. Error: {str(exc)[:100]}",
                 )
-
-        # On very long dictations keep the text in the clipboard so Claude Code's
-        # "paste again to expand" works if the paste was folded into a chip.
-        long_text = len(text) > 750
-        if long_text and not inject_error:
-            notify("Qwen Dictate", "Long text (>750 characters): if it was pasted as a chip, paste again to expand it", timeout_ms=4500)
 
         play_cue("finish", s)
         if feedback and inject_error:
@@ -179,6 +185,8 @@ class DictationService:
             "duration": round(duration, 2),
             "language": result.get("language"),
             "injected": inject and inject_error is None,
+            "result_id": result_id,
+            "target": target,
             **({"inject_error": inject_error} if inject_error else {}),
         }
 
@@ -227,7 +235,10 @@ def toggle(
         inject = payload.get("inject")
     if feedback is None:
         feedback = payload.get("feedback")
-    return app.state.service.toggle(inject=inject, feedback=feedback)
+    target = payload.get("target")
+    return app.state.service.toggle(
+        inject=inject, feedback=feedback, target=target if isinstance(target, dict) else None
+    )
 
 
 @app.post("/cancel")

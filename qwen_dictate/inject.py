@@ -8,6 +8,24 @@ import threading
 import time
 
 
+# Claude Code folds a single paste of more than 800 characters into a
+# "[Pasted text]" chip: deliver longer text as several smaller pastes.
+MAX_PART = 500
+
+
+def split_text(text: str, max_part: int = MAX_PART) -> list[str]:
+    """Split at spaces (or anywhere when there are none) without losing characters."""
+    parts = []
+    while len(text) > max_part:
+        cut = text.rfind(" ", 1, max_part)
+        if cut == -1:
+            cut = max_part
+        parts.append(text[:cut])
+        text = text[cut:]
+    parts.append(text)
+    return parts
+
+
 class Clipboard:
     """Cross-platform clipboard text save/set with Linux Wayland & X11 support."""
 
@@ -186,19 +204,22 @@ def _send_paste_keystroke_macos(paste_keys: str) -> None:
     subprocess.run(["osascript", "-e", script], check=True, timeout=4)
 
 
-def inject_text(text: str, paste_keys: str, auto_enter: bool = False, keep_clipboard: bool = False) -> None:
-    """Paste text into the currently focused input and (optionally) restore the previous clipboard."""
+def inject_text(text: str, paste_keys: str, auto_enter: bool = False) -> None:
+    """Paste text into the currently focused input and restore the previous clipboard."""
     if not text:
         return
     clipboard = Clipboard()
     previous = clipboard.get()
-    clipboard.set(text)
-    time.sleep(0.1)
-
-    if sys.platform == "darwin":
-        _send_paste_keystroke_macos(paste_keys)
-    else:
-        _send_paste_keystroke_linux(paste_keys)
+    parts = split_text(text)
+    for i, part in enumerate(parts):
+        if i > 0:
+            time.sleep(0.25)  # let the app read the previous part from the clipboard
+        clipboard.set(part)
+        time.sleep(0.1)
+        if sys.platform == "darwin":
+            _send_paste_keystroke_macos(paste_keys)
+        else:
+            _send_paste_keystroke_linux(paste_keys)
 
     if auto_enter:
         time.sleep(0.15)
@@ -212,10 +233,10 @@ def inject_text(text: str, paste_keys: str, auto_enter: bool = False, keep_clipb
             kb = _get_linux_keyboard()
             kb.press_codes([kb.key_code("enter")])
 
-    if not keep_clipboard and previous is not None and previous != text:
+    if previous is not None and previous != parts[-1]:
         def restore() -> None:
             try:
-                if clipboard.get() == text:
+                if clipboard.get() == parts[-1]:
                     clipboard.set(previous)
             except Exception:
                 pass
