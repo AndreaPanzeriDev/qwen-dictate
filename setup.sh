@@ -336,6 +336,13 @@ PY
   open -g "hammerspoon://reload" || true
 }
 
+# macOS never lets an installer grant Accessibility, and without it Hammerspoon's
+# simulated Cmd+V is dropped silently: take the user straight to the right pane.
+open_accessibility_settings() {
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" 2>/dev/null ||
+    echo "WARNING: could not open System Settings, open the Accessibility pane manually." >&2
+}
+
 if [ "$OS_NAME" = "Darwin" ]; then
   setup_macos
   cat <<EOF
@@ -356,6 +363,7 @@ parla, ripremila per trascrivere e incollare nella barra di input.
 Diagnostica: ${BIN_DIR}/qwen-dictate doctor
 =====================================================================
 EOF
+  open_accessibility_settings
 else
   setup_linux
   echo
