@@ -363,7 +363,9 @@ REQUIRED steps on macOS (first time only):
      never pasted. If it is already on, there is nothing to do.
   2. Microphone: on the first recording macOS asks for access for
      "QwenDictate" (or enable it in Privacy & Security -> Microphone).
-  3. If the hotkey does not respond, check in Keyboard -> Keyboard Shortcuts
+  3. Automation (iTerm2 only): on the first dictation allow "Hammerspoon" to
+     control "iTerm", so the text goes to the session where you started.
+  4. If the hotkey does not respond, check in Keyboard -> Keyboard Shortcuts
      -> Input Sources that it is not already used to switch input source.
 
 Open OpenCode or Claude Code in a terminal, press the hotkey (${HOTKEY}) to start,

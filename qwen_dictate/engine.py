@@ -11,6 +11,15 @@ import torch
 from .config import SAMPLE_RATE, Settings, clean_transcription
 
 
+def token_budget(configured: int, seconds: float) -> int:
+    """Generation limit that never cuts a long dictation short.
+
+    Speech is about 4 tokens per second; 12 leaves a wide margin and costs
+    nothing, because generation stops by itself at the end of the text.
+    """
+    return max(configured, int(seconds * 12))
+
+
 class Transcriber:
     """Lazy-loaded Qwen3-ASR inference wrapper (native transformers backend)."""
 
@@ -113,13 +122,15 @@ class Transcriber:
         if self.settings.prompt.strip():
             kwargs["prompt"] = self.settings.prompt.strip()
 
+        max_new_tokens = token_budget(self.settings.max_new_tokens, sf.info(str(wav_path)).duration)
+
         with self._infer_lock, torch.inference_mode():
             inputs = self.processor.apply_transcription_request(**kwargs).to(
                 self.model.device, self.model.dtype
             )
             output_ids = self.model.generate(
                 **inputs,
-                max_new_tokens=self.settings.max_new_tokens,
+                max_new_tokens=max_new_tokens,
                 do_sample=False,
             )
             generated = output_ids[:, inputs["input_ids"].shape[1] :]

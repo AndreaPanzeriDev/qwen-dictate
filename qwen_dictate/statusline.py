@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from .config import Settings, load_settings
@@ -10,6 +11,21 @@ from .ui_presets import ansi_badge, center_field
 def _fmt_elapsed(seconds: float) -> str:
     s = max(0, int(seconds))
     return f"{s // 60:02d}:{s % 60:02d}"
+
+
+def is_dictation_target(target: Any, env: Mapping[str, str]) -> bool:
+    """True if the process with this environment runs where the dictation started.
+
+    When the origin is unknown (e.g. Linux, where the focused terminal cannot be
+    detected) every session shows the indicator.
+    """
+    if not isinstance(target, dict):
+        return True
+    if target.get("session"):
+        # ITERM_SESSION_ID looks like "w0t0p0:<session id>".
+        return env.get("ITERM_SESSION_ID", "").rpartition(":")[2] == target["session"]
+    own_app = env.get("__CFBundleIdentifier")
+    return not own_app or not target.get("app") or own_app == target["app"]
 
 
 def format_statusline(status: dict[str, Any], now: float | None = None, settings: Settings | None = None) -> str:
@@ -32,6 +48,7 @@ def format_statusline(status: dict[str, Any], now: float | None = None, settings
 def cli_statusline() -> int:
     """Entry point for Claude Code statusLine (reads stdin JSON, queries daemon, prints line)."""
     import json
+    import os
     import sys
     import urllib.request
 
@@ -48,6 +65,8 @@ def cli_statusline() -> int:
     except Exception:
         return 0
 
+    if not is_dictation_target(data.get("target"), os.environ):
+        return 0
     line = format_statusline(data, settings=settings)
     if line:
         print(line)

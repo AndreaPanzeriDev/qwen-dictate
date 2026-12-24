@@ -8,7 +8,7 @@ It uses the **Qwen3-ASR-1.7B** model (`Qwen/Qwen3-ASR-1.7B-hf`, native Transform
 
 1. Press the hotkey (**Ctrl+Alt+Space** by default) → recording starts from the microphone.
 2. Dictate your prompt (the language is auto-detected, including Italian and technical English).
-3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **pasted directly into the active terminal** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment).
+3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **inserted directly into the input bar** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment). With iTerm2 on macOS it always goes to the session where you started dictating, even if you switched to another one in the meantime ([details](#several-sessions-at-once)).
 4. The text stays in the input bar: you can edit it and then press Enter yourself (it is never submitted automatically by default).
 
 The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:8765`), so you do not have to wait for 4 GB of weights to load at every sentence.
@@ -23,8 +23,20 @@ The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:87
 - **Indicator inside the interface**: installs a small TUI plugin in `~/.config/opencode/plugins/qwen-dictate/` that polls the local daemon every second. It is **completely invisible when you are not recording**. In the footer of the input bar it shows a `● MM:SS` badge (just a dot and a timer, coral red by default) while recording, and a **badge of exactly the same width with a centered static symbol** (`•••` on blue by default) while transcribing. There is no text, so it is language-independent and never changes size. Colors and symbol can be changed in `config.toml` ([`[badge]`](#badge-appearance-and-symbol-badge)). It works identically on Linux and macOS.
 
 ### Claude Code
-- **Plain-text paste**: by default Claude Code does not collapse text under **800 characters** and up to 3 lines, so normal dictations are already inserted in full. If you dictate more than 750 characters, the daemon **does not restore the clipboard right away**: if you get a `[Pasted text #N]` chip, just paste again (`Ctrl+Shift+V` on Linux, `Cmd+V` on macOS) to expand it in place.
+- **Plain text (no `[Pasted text #N]` chip)**: Claude Code collapses any single paste of more than **800 characters** and has no setting to turn this off. Longer dictations are therefore inserted as several consecutive pastes of up to 500 characters, so the text is always readable and editable, whatever its length.
 - **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS.
+
+### Several sessions at once
+
+With several Claude Code or OpenCode sessions open, the one that counts is the one focused **when you start recording**:
+
+| Where you start dictating | Badge | Text |
+|---|---|---|
+| **iTerm2** (macOS) | only in that session | always in that session, even if you move to another session or app; the clipboard is not touched |
+| Other macOS apps | only in the sessions running in that app | pasted wherever the focus is when the transcription is ready |
+| Linux | in every session (the focused terminal cannot be detected) | pasted wherever the focus is when the transcription is ready |
+
+If the iTerm2 session was closed in the meantime, the text is left in the clipboard and a message tells you so. Panes inside `tmux` count as a single session.
 
 ## Requirements
 
@@ -83,12 +95,13 @@ If you use **KDE, i3, Sway** or another desktop environment, `setup.sh` installs
 
 `setup.sh` creates:
 - a small wrapper `.app` (`QwenDictate.app`) run by a **LaunchAgent** (`dev.andrea.qwen-dictate`), so macOS can attribute the Microphone permission correctly;
-- the **Hammerspoon** configuration (`~/.hammerspoon/qwen-dictate.lua` + a managed block in `init.lua`), which catches the hotkey and pastes with `Cmd+V` into the active app, with a small `🎙️` icon in the menu bar while recording (the full badge is already inside OpenCode and Claude Code).
+- the **Hammerspoon** configuration (`~/.hammerspoon/qwen-dictate.lua` + a managed block in `init.lua`), which catches the hotkey and inserts the text (written directly into the session in iTerm2, pasted with `Cmd+V` in other apps), with a small `🎙️` icon in the menu bar while recording (the full badge is already inside OpenCode and Claude Code).
 
 **Permissions to grant (first time only):**
 1. **Accessibility**: when it finishes, `setup.sh` automatically opens *System Settings → Privacy & Security → Accessibility*. Turn on **Hammerspoon** there. macOS does not allow an installer to do this for you.
 2. **Microphone**: on the first dictation macOS shows the prompt for **QwenDictate** → *Allow* (you can check it later in *Privacy & Security → Microphone*).
-3. If `Ctrl+Alt+Space` does not trigger, check in *System Settings → Keyboard → Keyboard Shortcuts → Input Sources* that it is not already assigned to switching the input source (or use `./setup.sh --hotkey f8`).
+3. **Automation** (only if you use iTerm2): on the first dictation macOS asks whether **Hammerspoon** can control **iTerm** → *Allow*. It is used to recognize the session you are in and to write the text there. If you deny it, the text is pasted wherever the focus is (you can change this in *Privacy & Security → Automation*).
+4. If `Ctrl+Alt+Space` does not trigger, check in *System Settings → Keyboard → Keyboard Shortcuts → Input Sources* that it is not already assigned to switching the input source (or use `./setup.sh --hotkey f8`).
 
 macOS daemon logs: `~/Library/Application Support/qwen-dictate/logs/` (`daemon.err.log` contains the transcriptions and errors, `daemon.log` the HTTP requests).
 
