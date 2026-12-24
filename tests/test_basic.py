@@ -60,7 +60,7 @@ class BadgeAndSettingsTomlTests(unittest.TestCase):
         from qwen_dictate.config import load_settings
         from qwen_dictate.statusline import format_statusline
 
-        for icon in ("•••", "◌", "○", "..."):
+        for icon in ("◌", "○", "..."):
             with tempfile.TemporaryDirectory() as tmp:
                 cfg_dir = Path(tmp) / "qwen-dictate"
                 cfg_dir.mkdir()
@@ -83,11 +83,23 @@ class BadgeAndSettingsTomlTests(unittest.TestCase):
                     tra2 = format_statusline({"state": "transcribing", "state_since": 1000}, now=1066, settings=s)
                     self.assertIn("\x1b[48;2;17;34;51m", rec)
                     self.assertIn("\x1b[48;2;68;85;102m", tra1)
-                    self.assertEqual(tra1, tra2, "Transcribing badge must be static (no animation)")
+                    self.assertEqual(tra1, tra2, "A custom symbol must stay static")
 
                     strip_ansi = lambda x: re.sub(r"\x1b\[[0-9;]*m", "", x)
                     self.assertEqual(len(strip_ansi(rec)), len(strip_ansi(tra1)))
                     self.assertIn(icon, strip_ansi(tra1))
+
+    def test_default_dots_move_one_step_per_second(self):
+        from qwen_dictate.config import Settings
+        from qwen_dictate.statusline import format_statusline
+        from qwen_dictate.ui_presets import DEFAULT_UI
+
+        badge = lambda state, now: re.sub(
+            r"\x1b\[[0-9;]*m", "", format_statusline({"state": state, "state_since": 1000}, now, Settings(DEFAULT_UI))
+        )
+        steps = [badge("transcribing", 1000.5 + s) for s in range(4)]
+        self.assertEqual([s.strip() for s in steps], ["• . .", ". • .", ". . •", "• . ."])
+        self.assertEqual({len(s) for s in steps}, {len(badge("recording", 1000.5))})
 
     def test_default_toml_roundtrip(self):
         from qwen_dictate.config import default_toml_text, load_settings

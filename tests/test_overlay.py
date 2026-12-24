@@ -137,11 +137,16 @@ class OverlayTests(unittest.TestCase):
         self.reply("recording")
         self.assertIsNone(self.badge)
 
-    def test_not_shown_where_the_tool_has_its_own_badge(self):
+    def test_only_the_wave_is_shown_where_the_tool_has_its_own_badge(self):
         for processes in ("Ss   login\nS    -zsh\nS+   claude\n", "S    -zsh\nR+   /Users/me/.opencode/bin/opencode \n"):
             self.in_terminal(processes)
             self.start()
-            self.assertIsNone(self.pending)
+            self.reply("recording")
+            self.assertIsNone(self.badge)
+            self.overlay_refresh("transcribing")
+            self.assertEqual(len(self.dots()), 3)
+            self.overlay_refresh("idle")
+            self.assertIsNone(self.badge)
 
     def test_shown_in_terminals_running_something_else(self):
         for processes in ("S+   -zsh\n", "S+   codex\n", "T    claude\nS+   -zsh\n"):
@@ -154,7 +159,8 @@ class OverlayTests(unittest.TestCase):
         self.in_terminal("S+   claude\n")
         self.tty = None
         self.start()
-        self.assertIsNotNone(self.pending)
+        self.reply("recording")
+        self.assertIsNotNone(self.badge)
 
 
 if __name__ == "__main__":

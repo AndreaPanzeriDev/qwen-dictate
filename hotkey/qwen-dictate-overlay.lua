@@ -1,6 +1,8 @@
 -- On-screen badge (top right) for apps where qwen-dictate has no indicator in the
 -- text input: Discord, WhatsApp, browsers, Codex, plain shells... Same look as the
 -- one inside Claude Code and OpenCode, with the colors and symbol of config.toml.
+-- In those two it appears only while transcribing, for the animation: their own
+-- badge cannot move smoothly.
 
 local M = {}
 
@@ -140,9 +142,7 @@ end
 -- Call when a recording starts: follows the daemon state until it is idle again.
 function M.start(baseUrl)
   M.stop()
-  if focusedInputHasOwnBadge() then
-    return
-  end
+  local hasOwnBadge = focusedInputHasOwnBadge()
   local own
   local function refresh()
     hs.http.asyncGet(baseUrl .. "/status", {}, function(code, body)
@@ -150,10 +150,10 @@ function M.start(baseUrl)
         return -- stopped or restarted while the request was in flight
       end
       local ok, status = pcall(hs.json.decode, body)
-      if code == 200 and ok and status and status.state ~= "idle" then
-        draw(status)
-      else
+      if code ~= 200 or not ok or not status or status.state == "idle" then
         M.stop()
+      elseif status.state == "transcribing" or not hasOwnBadge then
+        draw(status)
       end
     end)
   end
