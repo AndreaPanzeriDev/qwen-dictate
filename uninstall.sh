@@ -57,7 +57,7 @@ fi
 rm -f "${BIN_DIR}/qwen-dictate"
 if [ "${PURGE}" -eq 1 ]; then
   rm -rf "${CONFIG_DIR}"
-  echo "Rimossi servizio, hotkey, file applicativi e configurazione."
+  echo "Removed service, hotkey, application files and configuration."
 else
-  echo "Rimossi servizio, hotkey e file applicativi (configurazione conservata in ${CONFIG_DIR})."
+  echo "Removed service, hotkey and application files (configuration kept in ${CONFIG_DIR})."
 fi

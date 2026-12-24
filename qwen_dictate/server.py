@@ -82,7 +82,7 @@ class DictationService:
                     self.last_error = str(exc)
                     logger.exception("Could not open microphone")
                     if feedback:
-                        notify("Qwen Dictate — Errore microfono", str(exc))
+                        notify("Qwen Dictate — Microphone error", str(exc))
                     play_cue("error", s)
                     return {"state": "error", "message": f"Cannot open microphone: {exc}"}
                 self.state = "recording"
@@ -137,7 +137,7 @@ class DictationService:
             with self.state_lock:
                 self.last_error = str(exc)
             if feedback:
-                notify("Qwen Dictate — Errore trascrizione", str(exc)[:160])
+                notify("Qwen Dictate — Transcription error", str(exc)[:160])
             play_cue("error", s)
             return {"state": "error", "message": f"Transcription failed: {exc}"}
         finally:
@@ -147,7 +147,7 @@ class DictationService:
 
         if not text:
             if feedback:
-                notify("Qwen Dictate", "Nessun parlato rilevato")
+                notify("Qwen Dictate", "No speech detected")
             play_cue("error", s)
             return {"state": "empty", "text": "", "duration": duration, "language": result.get("language")}
 
@@ -159,19 +159,19 @@ class DictationService:
                 inject_error = str(exc)
                 logger.exception("Text injection failed")
                 notify(
-                    "Qwen Dictate — Errore incolla",
-                    f"Testo negli appunti? Errore: {str(exc)[:100]}",
+                    "Qwen Dictate — Paste error",
+                    f"Text may be in the clipboard. Error: {str(exc)[:100]}",
                 )
 
         # On very long dictations keep the text in the clipboard so Claude Code's
         # "paste again to expand" works if the paste was folded into a chip.
         long_text = len(text) > 750
         if long_text and not inject_error:
-            notify("Qwen Dictate", "Testo lungo (>750 caratteri): se incollato come chip, ripremi Ctrl+Shift+V per espanderlo", timeout_ms=4500)
+            notify("Qwen Dictate", "Long text (>750 characters): if it was pasted as a chip, paste again to expand it", timeout_ms=4500)
 
         play_cue("finish", s)
         if feedback and inject_error:
-            notify("Qwen Dictate — Testo non incollato", text[:80])
+            notify("Qwen Dictate — Text not pasted", text[:80])
 
         return {
             "state": "done",

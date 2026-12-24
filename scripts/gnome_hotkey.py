@@ -61,13 +61,13 @@ def write_custom_paths(paths: list[str]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--binding", default="ctrl+alt+space", help="es. ctrl+alt+space o <Primary><Alt>space")
-    parser.add_argument("--command", required=True, help="Comando completo da eseguire")
-    parser.add_argument("--remove", action="store_true", help="Rimuovi la scorciatoia qwen-dictate")
+    parser.add_argument("--binding", default="ctrl+alt+space", help="e.g. ctrl+alt+space or <Primary><Alt>space")
+    parser.add_argument("--command", required=True, help="Full command to run")
+    parser.add_argument("--remove", action="store_true", help="Remove the qwen-dictate shortcut")
     args = parser.parse_args()
 
     if not shutil.which("gsettings"):
-        print("gsettings non trovato: imposta manualmente una scorciatoia per il comando qwen-dictate toggle", file=sys.stderr)
+        print("gsettings not found: manually set a shortcut for the 'qwen-dictate toggle' command", file=sys.stderr)
         return 1
 
     paths = list_custom_paths()
@@ -82,9 +82,9 @@ def main() -> int:
         if target_path is not None:
             new_paths = [p for p in paths if p != target_path]
             write_custom_paths(new_paths)
-            print(f"Scorciatoia GNOME rimossa ({target_path})")
+            print(f"GNOME shortcut removed ({target_path})")
         else:
-            print("Nessuna scorciatoia qwen-dictate trovata")
+            print("No qwen-dictate shortcut found")
         return 0
 
     if target_path is None:
@@ -101,7 +101,7 @@ def main() -> int:
     _set(schema_path, "name", "'Qwen Dictate'")
     _set(schema_path, "binding", f"'{accel}'")
     _set(schema_path, "command", "'" + args.command.replace("'", "'\\''") + "'")
-    print(f"Scorciatoia GNOME registrata: {accel} -> {args.command}")
+    print(f"GNOME shortcut registered: {accel} -> {args.command}")
     return 0
 
 

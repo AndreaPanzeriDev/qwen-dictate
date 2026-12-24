@@ -31,7 +31,7 @@ local function setMenubar(symbol)
   if menubar then
     menubar:setTitle(symbol)
     menubar:setMenu({
-      { title = "Annulla dettatura", fn = function()
+      { title = "Cancel dictation", fn = function()
         hs.http.asyncGet(M.baseUrl .. "/cancel", {}, function() end)
         setMenubar(nil)
       end },
