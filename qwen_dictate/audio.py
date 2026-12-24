@@ -10,6 +10,9 @@ import sounddevice as sd
 from .config import SAMPLE_RATE
 
 
+CLOSE_TIMEOUT = 2.0
+
+
 class Recorder:
     """Thread-safe microphone recorder capturing float32 mono audio at 16 kHz."""
 
@@ -19,6 +22,7 @@ class Recorder:
         self._started_at = 0.0
         self._timer: threading.Timer | None = None
         self._lock = threading.Lock()
+        self.stuck = False  # the audio system never came back from closing the microphone
 
     @property
     def is_recording(self) -> bool:
@@ -65,18 +69,27 @@ class Recorder:
             self._timer.cancel()
             self._timer = None
         if self._stream is not None:
-            try:
-                self._stream.stop()
-            finally:
-                self._stream.close()
-            self._stream = None
+            stream, self._stream = self._stream, None
+
+            def close() -> None:
+                try:
+                    stream.stop()
+                finally:
+                    stream.close()
+
+            # On macOS PortAudio can deadlock with CoreAudio here and never return. What was
+            # recorded is already in self._chunks, so give up on the stream and carry on.
+            closer = threading.Thread(target=close, daemon=True)
+            closer.start()
+            closer.join(CLOSE_TIMEOUT)
+            self.stuck = closer.is_alive()
 
     def stop(self) -> tuple[np.ndarray, float]:
         with self._lock:
             if self._stream is None:
                 raise RuntimeError("No active recording to stop")
-            self._close_stream_locked()
             duration = time.monotonic() - self._started_at
+            self._close_stream_locked()
             chunks = self._chunks
             self._chunks = []
         audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)

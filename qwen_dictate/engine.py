@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import gc
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +22,14 @@ def token_budget(configured: int, seconds: float) -> int:
     return max(configured, int(seconds * 12))
 
 
+def _release_cached_memory() -> None:
+    """Give back the work buffers PyTorch would otherwise keep reserved forever."""
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+
 class Transcriber:
     """Lazy-loaded Qwen3-ASR inference wrapper (native transformers backend)."""
 
@@ -31,7 +41,9 @@ class Transcriber:
         self.dtype = None
         self.load_error: str | None = None
         self._load_lock = threading.Lock()
-        self._infer_lock = threading.Lock()
+        self._infer_lock = threading.RLock()
+        self.unloaded = False  # model dropped by unload(), load() brings it back
+        self.last_used = time.time()
 
     @property
     def is_loaded(self) -> bool:
@@ -77,21 +89,44 @@ class Transcriber:
                 from transformers import AutoModelForMultimodalLM, AutoProcessor
 
                 device, dtype = self._resolve_device_and_dtype()
-                processor = AutoProcessor.from_pretrained(self.settings.model_id)
+                # After unload() everything is already on disk: skip the network checks.
+                offline = self.unloaded
+                processor = AutoProcessor.from_pretrained(self.settings.model_id, local_files_only=offline)
                 model = AutoModelForMultimodalLM.from_pretrained(
                     self.settings.model_id,
                     dtype=dtype,
                     device_map={"": device},
                     low_cpu_mem_usage=True,
+                    local_files_only=offline,
                 )
                 model.eval()
                 self.processor = processor
                 self.model = model
                 self.device = device
                 self.dtype = dtype
+                self.unloaded = False
+                self.last_used = time.time()
             except Exception as exc:  # pragma: no cover - surfaced via /health
                 self.load_error = f"{type(exc).__name__}: {exc}"
+                self.unloaded = False  # retry with network access
                 raise
+
+    def unload(self) -> bool:
+        """Free the memory used by the model; the next load() or transcription reloads it."""
+        if not self._infer_lock.acquire(blocking=False):
+            return False  # transcribing right now
+        try:
+            with self._load_lock:
+                if not self.is_loaded:
+                    return False
+                self.model = None
+                self.processor = None
+                self.unloaded = True
+                gc.collect()
+                _release_cached_memory()
+                return True
+        finally:
+            self._infer_lock.release()
 
     def transcribe_array(self, audio: np.ndarray) -> dict:
         if not self.is_loaded:
@@ -112,6 +147,14 @@ class Transcriber:
             tmp_path.unlink(missing_ok=True)
 
     def transcribe_file(self, wav_path: Path | str) -> dict:
+        with self._infer_lock:
+            try:
+                return self._transcribe_file(wav_path)
+            finally:
+                self.last_used = time.time()
+                _release_cached_memory()
+
+    def _transcribe_file(self, wav_path: Path | str) -> dict:
         if not self.is_loaded:
             self.load()
         assert self.model is not None and self.processor is not None

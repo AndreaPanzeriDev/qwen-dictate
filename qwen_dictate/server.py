@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import threading
 import time
@@ -41,6 +42,33 @@ class DictationService:
         except Exception:
             logger.exception("Failed to load model")
 
+    def unload_if_unused(self) -> None:
+        """Free the model memory after unload_after_minutes without dictations."""
+        minutes = load_settings().unload_after_minutes
+        with self.state_lock:
+            last_used = max(self.state_since, self.transcriber.last_used)
+            if minutes <= 0 or self.state != "idle" or time.time() - last_used < minutes * 60:
+                return
+            if self.transcriber.unload():
+                logger.info("Model unloaded after %g minutes without dictations", minutes)
+
+    def watch_unused_model(self) -> None:
+        while True:
+            time.sleep(30)
+            try:
+                self.unload_if_unused()
+            except Exception:
+                logger.exception("Could not unload the model")
+
+    def _restart_if_microphone_stuck(self) -> None:
+        """Only a new process frees a stuck microphone: launchd / systemd start it again."""
+        if self.recorder.stuck:
+            logger.error("The microphone did not close, restarting the daemon")
+            # Leave time to deliver the text: Hammerspoon reads /status every second.
+            timer = threading.Timer(3.0, os._exit, args=(1,))
+            timer.daemon = True
+            timer.start()
+
     def _inject_default(self) -> bool:
         # On macOS Hammerspoon handles paste + UI feedback; on Linux the daemon does it.
         return sys.platform != "darwin"
@@ -52,6 +80,7 @@ class DictationService:
                 "state": self.state,
                 "state_since": self.state_since,
                 "model_loaded": self.transcriber.is_loaded,
+                "model_unloaded": self.transcriber.unloaded,
                 "model_id": self.settings.model_id,
                 "device": self.transcriber.device,
                 "load_error": self.transcriber.load_error,
@@ -73,7 +102,11 @@ class DictationService:
             if self.state == "transcribing":
                 return {"state": "busy", "message": "Transcription already in progress"}
             if self.state == "idle":
-                if not self.transcriber.is_loaded:
+                if self.recorder.stuck:
+                    return {"state": "loading", "message": "Restarting, try again in a few seconds"}
+                # An unloaded model is reloaded when the recording ends: doing it now stalls
+                # Python for up to 150 ms at a time, and the microphone would lose audio.
+                if not self.transcriber.is_loaded and not self.transcriber.unloaded:
                     if self.transcriber.load_error:
                         return {"state": "error", "message": f"Model load failed: {self.transcriber.load_error}"}
                     return {"state": "loading", "message": "Model is still loading, try again in a few seconds"}
@@ -110,6 +143,12 @@ class DictationService:
         self.finish_recording(inject=self._inject_default(), feedback=True)
 
     def finish_recording(self, inject: bool = True, feedback: bool = True) -> dict:
+        try:
+            return self._finish_recording(inject, feedback)
+        finally:
+            self._restart_if_microphone_stuck()
+
+    def _finish_recording(self, inject: bool, feedback: bool) -> dict:
         with self.state_lock:
             if self.state != "recording":
                 return {"state": self.state}
@@ -197,6 +236,7 @@ class DictationService:
                 self.state = "idle"
                 self.state_since = time.time()
                 logger.info("Recording cancelled")
+                self._restart_if_microphone_stuck()
                 return {"state": "idle", "cancelled": True}
             return {"state": self.state, "cancelled": False}
 
@@ -206,6 +246,7 @@ async def lifespan(app: FastAPI):
     service: DictationService = app.state.service
     threading.Thread(target=warmup_keyboard, daemon=True).start()
     threading.Thread(target=service.preload_model, daemon=True).start()
+    threading.Thread(target=service.watch_unused_model, daemon=True).start()
     yield
 
 
