@@ -24,7 +24,7 @@ fi
 if [ "$OS_NAME" = "Darwin" ]; then
   PLIST="${HOME}/Library/LaunchAgents/dev.andrea.qwen-dictate.plist"
   launchctl bootout "gui/$(id -u)/dev.andrea.qwen-dictate" 2>/dev/null || true
-  rm -f "${PLIST}"
+  rm -f "${PLIST}" "${HOME}/.hammerspoon/qwen-dictate-overlay.lua"
   rm -rf "${DATA_DIR}"
   if [ -f "${HOME}/.hammerspoon/init.lua" ]; then
     python3 - "${HOME}/.hammerspoon/init.lua" <<'PY'

@@ -5,7 +5,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from .config import Settings, load_settings
-from .ui_presets import ansi_badge, center_field
+from .ui_presets import DEFAULT_UI, ansi_badge, center_field
+
+
+# Claude Code redraws the status line once per second: one step of the wave each time.
+WAVE_FRAMES = ("• . .", ". • .", ". . •")
 
 
 def _fmt_elapsed(seconds: float) -> str:
@@ -40,7 +44,10 @@ def format_statusline(status: dict[str, Any], now: float | None = None, settings
     if state == "recording":
         return ansi_badge(f" ● {elapsed} ", s.recording_bg, s.recording_fg)
     if state == "transcribing":
-        inner = center_field(s.transcribing_icon, inner_width)
+        icon = s.transcribing_icon
+        if icon == DEFAULT_UI["transcribing_icon"]:  # a custom symbol stays as chosen
+            icon = WAVE_FRAMES[max(0, int(now - since)) % len(WAVE_FRAMES)]
+        inner = center_field(icon, inner_width)
         return ansi_badge(f" {inner} ", s.transcribing_bg, s.transcribing_fg)
     return ""
 
