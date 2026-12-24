@@ -40,7 +40,7 @@ def cmd_toggle(args: argparse.Namespace) -> int:
         resp = _http("POST", "/toggle", payload)
     except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
         _try_start_service()
-        msg = "Daemon non raggiungibile, riavvio in corso. Riprova tra qualche secondo."
+        msg = "Daemon unreachable, restarting it. Try again in a few seconds."
         if not is_mac:
             notify("Qwen Dictate", msg, timeout_ms=4000)
             play_cue("error", settings.sounds)
@@ -51,13 +51,13 @@ def cmd_toggle(args: argparse.Namespace) -> int:
     if not is_mac:
         if state == "recording":
             if settings.notifications:
-                notify("Qwen Dictate 🎙️", f"Registrazione in corso… ({pretty_hotkey(settings.hotkey)} per fermare)", timeout_ms=1500)
+                notify("Qwen Dictate 🎙️", f"Recording… ({pretty_hotkey(settings.hotkey)} to stop)", timeout_ms=1500)
         elif state == "loading":
-            notify("Qwen Dictate", "Modello in caricamento, riprova tra qualche secondo…")
+            notify("Qwen Dictate", "Model is loading, try again in a few seconds…")
         elif state == "busy":
-            notify("Qwen Dictate", "Trascrizione già in corso…")
+            notify("Qwen Dictate", "Transcription already in progress…")
         elif state == "error":
-            notify("Qwen Dictate — Errore", resp.get("message", "Errore sconosciuto")[:160], timeout_ms=4000)
+            notify("Qwen Dictate — Error", resp.get("message", "Unknown error")[:160], timeout_ms=4000)
 
     print(json.dumps(resp, ensure_ascii=False))
     return 0 if state in ("recording", "done", "empty") else 1
@@ -95,7 +95,7 @@ def cmd_devices(args: argparse.Namespace) -> int:
 def cmd_transcribe(args: argparse.Namespace) -> int:
     path = Path(args.file).expanduser().resolve()
     if not path.is_file():
-        print(f"File non trovato: {path}", file=sys.stderr)
+        print(f"File not found: {path}", file=sys.stderr)
         return 1
     resp = _http("POST", "/transcribe", {"path": str(path)}, timeout=300)
     if "error" in resp:
@@ -108,20 +108,20 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 def _check_gnome_hotkey() -> tuple[bool, str]:
     gsettings = shutil.which("gsettings")
     if not gsettings:
-        return False, "gsettings non installato"
+        return False, "gsettings not installed"
     out = subprocess.run(
         [gsettings, "get", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings"],
         capture_output=True,
         text=True,
     ).stdout.strip()
     if out in ("", "@as []", "[]"):
-        return False, "Nessuna scorciatoia personalizzata GNOME trovata"
+        return False, "No GNOME custom shortcut found"
     import ast
 
     try:
         paths = ast.literal_eval(out.replace("@as ", ""))
     except Exception:
-        return False, f"Formato custom-keybindings non riconosciuto: {out}"
+        return False, f"Unrecognized custom-keybindings format: {out}"
     for p in paths:
         c = subprocess.run(
             [gsettings, "get", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{p}", "command"],
@@ -135,7 +135,7 @@ def _check_gnome_hotkey() -> tuple[bool, str]:
                 text=True,
             ).stdout.strip()
             return True, f"GNOME shortcut {b} -> {c.strip()}"
-    return False, "Scorciatoia qwen-dictate non trovata in custom-keybindings GNOME"
+    return False, "qwen-dictate shortcut not found in GNOME custom-keybindings"
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -148,21 +148,21 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if not passed:
             ok = False
 
-    check("OS supportato", sys.platform in ("linux", "darwin"), sys.platform)
+    check("Supported OS", sys.platform in ("linux", "darwin"), sys.platform)
     check("Python >= 3.11", sys.version_info >= (3, 11), sys.version.split()[0])
 
     try:
         import torch
 
         if torch.cuda.is_available():
-            dev_info = f"CUDA disponibile ({torch.cuda.get_device_name(0)})"
+            dev_info = f"CUDA available ({torch.cuda.get_device_name(0)})"
         elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
-            dev_info = "Apple Metal (MPS) disponibile"
+            dev_info = "Apple Metal (MPS) available"
         else:
-            dev_info = "Solo CPU"
-        check("PyTorch / acceleratore", True, dev_info)
+            dev_info = "CPU only"
+        check("PyTorch / accelerator", True, dev_info)
     except Exception as exc:
-        check("PyTorch / acceleratore", False, str(exc))
+        check("PyTorch / accelerator", False, str(exc))
 
     try:
         import sounddevice as sd
@@ -170,25 +170,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         idx = sd.default.device[0]
         info = sd.query_devices(idx if idx is not None and idx >= 0 else None)
         name = info["name"] if isinstance(info, dict) or hasattr(info, "get") else str(info)
-        check("Microfono predefinito", True, str(name))
+        check("Default microphone", True, str(name))
     except Exception as exc:
-        check("Microfono predefinito", False, str(exc))
+        check("Default microphone", False, str(exc))
 
     if sys.platform == "linux":
         uinput_ok = os.path.exists("/dev/uinput") and os.access("/dev/uinput", os.W_OK)
-        check("/dev/uinput scrivibile (per simulare Ctrl+Shift+V)", uinput_ok, "/dev/uinput")
-        check("Clipboard utility", bool(shutil.which("wl-copy") or shutil.which("xclip")), "wl-copy o xclip")
+        check("/dev/uinput writable (to simulate Ctrl+Shift+V)", uinput_ok, "/dev/uinput")
+        check("Clipboard utility", bool(shutil.which("wl-copy") or shutil.which("xclip")), "wl-copy or xclip")
         if (os.environ.get("XDG_CURRENT_DESKTOP") or "").lower().find("gnome") >= 0 or sys.platform == "linux":
             found, detail = _check_gnome_hotkey()
-            check("Scorciatoia GNOME", found, detail)
+            check("GNOME shortcut", found, detail)
 
     try:
         st = _http("GET", "/status", timeout=5)
-        check("Daemon raggiungibile", True, f"state={st['state']} model_loaded={st['model_loaded']} device={st['device']}")
+        check("Daemon reachable", True, f"state={st['state']} model_loaded={st['model_loaded']} device={st['device']}")
         if st.get("load_error"):
-            check("Caricamento modello", False, st["load_error"])
+            check("Model loading", False, st["load_error"])
     except Exception as exc:
-        check("Daemon raggiungibile", False, str(exc))
+        check("Daemon reachable", False, str(exc))
 
     return 0 if ok else 1
 
@@ -196,15 +196,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="qwen-dictate", description="Local Qwen3-ASR push/toggle dictation")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("toggle", help="Avvia o ferma e trascrivi il dettato (da hotkey)").set_defaults(func=cmd_toggle)
-    sub.add_parser("cancel", help="Annulla la registrazione corrente senza trascrivere").set_defaults(func=cmd_cancel)
-    sub.add_parser("status", help="Mostra lo stato del daemon").set_defaults(func=cmd_status)
-    sub.add_parser("devices", help="Elenca i microfoni disponibili").set_defaults(func=cmd_devices)
-    tr = sub.add_parser("transcribe", help="Trascrivi un file audio usando il modello già caldo del daemon")
-    tr.add_argument("file", help="Percorso del file WAV/audio")
+    sub.add_parser("toggle", help="Start, or stop and transcribe, the dictation (used by the hotkey)").set_defaults(func=cmd_toggle)
+    sub.add_parser("cancel", help="Cancel the current recording without transcribing").set_defaults(func=cmd_cancel)
+    sub.add_parser("status", help="Show the daemon status").set_defaults(func=cmd_status)
+    sub.add_parser("devices", help="List available microphones").set_defaults(func=cmd_devices)
+    tr = sub.add_parser("transcribe", help="Transcribe an audio file using the daemon's already loaded model")
+    tr.add_argument("file", help="Path to the WAV/audio file")
     tr.set_defaults(func=cmd_transcribe)
-    sub.add_parser("doctor", help="Diagnostica permessi, microfono, GPU, hotkey e daemon").set_defaults(func=cmd_doctor)
-    sub.add_parser("statusline", help="Stampa l'indicatore per la statusLine di Claude Code").set_defaults(func=lambda args: cli_statusline())
+    sub.add_parser("doctor", help="Diagnose GPU, microphone, hotkey and daemon").set_defaults(func=cmd_doctor)
+    sub.add_parser("statusline", help="Print the indicator for Claude Code's statusLine").set_defaults(func=lambda args: cli_statusline())
     return parser
 
 

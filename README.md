@@ -1,44 +1,44 @@
 # qwen-dictate 🎙️
 
-Dettatura **locale** attivabile con una combinazione di tasti, pensata per dettare prompt direttamente nella barra di input di **OpenCode**, **Claude Code** (e in qualsiasi altro terminale o applicazione).
+**Local** dictation triggered by a keyboard shortcut, designed for dictating prompts straight into the input bar of **OpenCode**, **Claude Code** (and any other terminal or application).
 
-Usa il modello **Qwen3-ASR-1.7B** (`Qwen/Qwen3-ASR-1.7B-hf`, supporto nativo Transformers) su **macOS** e **Ubuntu Linux** (Wayland e X11), senza inviare audio a servizi cloud.
+It uses the **Qwen3-ASR-1.7B** model (`Qwen/Qwen3-ASR-1.7B-hf`, native Transformers support) on **macOS** and **Ubuntu Linux** (Wayland and X11), without sending any audio to cloud services.
 
-## Come funziona
+## How it works
 
-1. Premi la hotkey (**Ctrl+Alt+Space** di default) → parte la registrazione dal microfono.
-2. Detta il tuo prompt (supporta auto-rilevamento della lingua, inclusi italiano e inglese tecnico).
-3. Ripremi la stessa hotkey → la registrazione si interrompe, Qwen3-ASR traspira il parlato in **1–3 secondi** e il testo viene **incollato direttamente nel terminale attivo** (riga singola, così OpenCode e Claude Code non lo trasformano in un allegato multilinea).
-4. Il testo resta nella barra di input: puoi correggerlo e poi premere Invio tu (non viene mai inviato automaticamente di default).
+1. Press the hotkey (**Ctrl+Alt+Space** by default) → recording starts from the microphone.
+2. Dictate your prompt (the language is auto-detected, including Italian and technical English).
+3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **pasted directly into the active terminal** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment).
+4. The text stays in the input bar: you can edit it and then press Enter yourself (it is never submitted automatically by default).
 
-Il modello resta caricato in memoria in un **daemon locale persistente** (`127.0.0.1:8765`): non devi aspettare il caricamento di 4 GB di pesi a ogni frase.
+The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:8765`), so you do not have to wait for 4 GB of weights to load at every sentence.
 
-## Indicatori di registrazione e testo sempre visibile
+## Recording indicators and always-visible text
 
-`setup.sh` configura automaticamente (preservando tutte le tue altre impostazioni e salvando un backup dei valori originali per `uninstall.sh`):
+`setup.sh` configures the following automatically (preserving all your other settings and saving a backup of the original values for `uninstall.sh`):
 
 ### OpenCode
-- **Testo in chiaro (niente chip `[Pasted ~N lines]`)**: in `~/.config/opencode/cli.json` imposta `"prompt": { "paste": "full" }`. Per impostazione predefinita OpenCode trasforma in chip anche i testi su riga singola oltre **150 caratteri**; con `"full"` il dettato viene sempre inserito per intero nella barra e puoi leggerlo e correggerlo prima di premere Invio.
-  - Nota: l'impostazione vale anche per i paste manuali che fai normalmente in OpenCode. Per ripristinare il comportamento precedente basta togliere `"prompt.paste"` o rimetterlo a `"compact"`.
-- **Indicatore dentro l'interfaccia**: installa un piccolo plugin TUI in `~/.config/opencode/plugins/qwen-dictate/` che interroga il daemon locale ogni secondo. È **completamente invisibile quando non registri** e mostra nel footer della barra di input un badge `● MM:SS` (solo pallino e cronometro, rosso corallo di default) durante la registrazione, oppure un **badge della stessa identica larghezza con un'animazione centrata** (barre audio wave blu di default) durante la trascrizione — senza testo, quindi indipendente dalla lingua e senza cambiamenti di dimensione. Colori e stile animazione si cambiano da `config.toml` ([`[badge]`](#aspetto-badge-e-animazione-badge)). Funziona identico su Linux e macOS.
+- **Plain text (no `[Pasted ~N lines]` chip)**: sets `"prompt": { "paste": "full" }` in `~/.config/opencode/cli.json`. By default OpenCode also turns single-line text longer than **150 characters** into a chip; with `"full"` the dictated text is always inserted in full, so you can read and edit it before pressing Enter.
+  - Note: this setting also applies to the manual pastes you normally do in OpenCode. To go back to the previous behavior, remove `"prompt.paste"` or set it back to `"compact"`.
+- **Indicator inside the interface**: installs a small TUI plugin in `~/.config/opencode/plugins/qwen-dictate/` that polls the local daemon every second. It is **completely invisible when you are not recording**. In the footer of the input bar it shows a `● MM:SS` badge (just a dot and a timer, coral red by default) while recording, and a **badge of exactly the same width with a centered static symbol** (`•••` on blue by default) while transcribing. There is no text, so it is language-independent and never changes size. Colors and symbol can be changed in `config.toml` ([`[badge]`](#badge-appearance-and-symbol-badge)). It works identically on Linux and macOS.
 
 ### Claude Code
-- **Paste in chiaro**: per impostazione predefinita Claude Code non compatta i testi sotto gli **800 caratteri** e massimo 3 righe, quindi i dettati normali sono già inseriti interi. Se detti testi oltre 750 caratteri il daemon **non ripristina subito la clipboard**: in caso di chip `[Pasted text #N]` ti basta ripremere `Ctrl+Shift+V` per espanderlo in chiaro sul posto.
-- **Indicatore nativo `statusLine`**: in `~/.claude/settings.json` aggiunge una `statusLine` che esegue `qwen-dictate statusline` ogni secondo (`refreshInterval: 1`). Mostra il badge `● MM:SS` mentre registri e il badge della stessa larghezza con il simbolo statico `•••` durante la trascrizione, senza parole né animazioni (stessi colori e simbolo configurati in `config.toml`); **non stampa nulla quando è inattivo**. Funziona identico su Linux e macOS.
+- **Plain-text paste**: by default Claude Code does not collapse text under **800 characters** and up to 3 lines, so normal dictations are already inserted in full. If you dictate more than 750 characters, the daemon **does not restore the clipboard right away**: if you get a `[Pasted text #N]` chip, just paste again (`Ctrl+Shift+V` on Linux, `Cmd+V` on macOS) to expand it in place.
+- **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS.
 
-## Requisiti
+## Requirements
 
-- **Ubuntu / Linux**: Ubuntu 22.04+ (testato su Ubuntu con GNOME Wayland). Dipendenze di sistema: `libportaudio2`, `libsndfile1`, `wl-clipboard` (o `xclip`), `libnotify-bin` — `setup.sh` le installa automaticamente solo se mancano.
-- **macOS**: Apple Silicon consigliato (usa GPU Metal via **MPS**; funziona anche Intel su CPU, magari con il modello `0.6B`). Richiede [Homebrew](https://brew.sh) e installa `portaudio` e [Hammerspoon](https://www.hammerspoon.org/).
+- **Ubuntu / Linux**: Ubuntu 22.04+ (tested on Ubuntu with GNOME Wayland). System dependencies: `libportaudio2`, `libsndfile1`, `wl-clipboard` (or `xclip`), `libnotify-bin` — `setup.sh` installs them automatically only if they are missing.
+- **macOS**: Apple Silicon recommended (uses the Metal GPU via **MPS**; Intel also works on CPU, preferably with the `0.6B` model). Requires [Homebrew](https://brew.sh) and installs `portaudio` and [Hammerspoon](https://www.hammerspoon.org/).
 - **GPU / RAM**:
-  - Linux NVIDIA con ~5 GB di VRAM liberi (es. RTX 3060 Ti 8GB) oppure CPU.
-  - macOS Apple Silicon con almeno 16 GB di RAM unificata consigliati.
-- Per macOS Intel o PC molto lenti puoi usare il modello più leggero `Qwen/Qwen3-ASR-0.6B-hf`.
-- Connessione internet per il download iniziale del modello (~4 GB) da Hugging Face. I pesi restano in cache Hugging Face (`~/.cache/huggingface`).
+  - Linux: NVIDIA with ~5 GB of free VRAM (e.g. RTX 3060 Ti 8GB), or CPU.
+  - macOS: Apple Silicon with at least 16 GB of unified memory recommended.
+- On Intel Macs or very slow PCs you can use the lighter `Qwen/Qwen3-ASR-0.6B-hf` model.
+- An internet connection for the initial model download (~4 GB) from Hugging Face. The weights stay in the Hugging Face cache (`~/.cache/huggingface`).
 
-## Installazione
+## Installation
 
-### Metodo 1: clone e setup
+### Method 1: clone and setup
 
 ```bash
 git clone https://github.com/AndreaPanzeriDev/qwen-dictate.git
@@ -46,127 +46,137 @@ cd qwen-dictate
 ./setup.sh
 ```
 
-### Metodo 2: one-liner (clona automaticamente la repo)
+### Method 2: one-liner (clones the repo automatically)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AndreaPanzeriDev/qwen-dictate/main/setup.sh | bash
 ```
 
-Opzioni utili di `setup.sh`:
+Useful `setup.sh` options:
 
 ```bash
-./setup.sh --hotkey f8                               # cambia scorciatoia
-./setup.sh --model Qwen/Qwen3-ASR-0.6B-hf            # modello più leggero/veloce
+./setup.sh --hotkey f8                               # change the shortcut
+./setup.sh --model Qwen/Qwen3-ASR-0.6B-hf            # lighter/faster model
 ```
 
-`setup.sh` è **idempotente**: puoi rilanciarlo dopo un `git pull` per aggiornare codice e servizio.
+`setup.sh` is **idempotent**: you can run it again after a `git pull` to update the code and the service.
 
-## Configurazione post-installazione specifica per OS
+## OS-specific post-installation
 
-### Ubuntu GNOME (Wayland o X11)
+### Ubuntu GNOME (Wayland or X11)
 
-Tutto è automatico:
-- Il servizio gira come unità systemd utente: `systemctl --user status qwen-dictate`.
-- La scorciatoia viene registrata nelle scorciatoie personalizzate di GNOME (`gsettings`), quindi funziona nativamente anche su **Wayland**.
-- Il testo viene copiato negli appunti (`wl-copy` o `xclip`) e incollato con `Ctrl+Shift+V` tramite una tastiera virtuale su `/dev/uinput` (funziona su Wayland senza `ydotool` né permessi root se logind concede l'accesso a `/dev/uinput`, come su Ubuntu standard).
+Everything is automatic:
+- The service runs as a systemd user unit: `systemctl --user status qwen-dictate`.
+- The shortcut is registered in GNOME's custom shortcuts (`gsettings`), so it also works natively on **Wayland**.
+- The text is copied to the clipboard (`wl-copy` or `xclip`) and pasted with `Ctrl+Shift+V` through a virtual keyboard on `/dev/uinput` (works on Wayland without `ydotool` or root permissions if logind grants access to `/dev/uinput`, as on standard Ubuntu).
 
-Se usi **KDE, i3, Sway** o un altro DE, `setup.sh` installa daemon e wrapper ma stampa il comando da associare manualmente alla tua scorciatoia preferita:
+If you use **KDE, i3, Sway** or another desktop environment, `setup.sh` installs the daemon and the wrapper but prints the command to bind manually to your preferred shortcut:
 
 ```
-/home/TUO_UTENTE/.local/bin/qwen-dictate toggle
+/home/YOUR_USER/.local/bin/qwen-dictate toggle
 ```
-(Per Sway/i3: `bindsym Ctrl+Alt+space exec /home/TUO_UTENTE/.local/bin/qwen-dictate toggle`.)
+(For Sway/i3: `bindsym Ctrl+Alt+space exec /home/YOUR_USER/.local/bin/qwen-dictate toggle`.)
 
-> Nota paste: `Ctrl+Shift+V` è lo standard dei terminali Linux (GNOME Terminal, Ptyxis, Kitty, Alacritty, WezTerm). Se usi il terminale integrato di **VS Code** (dove il paste predefinito è spesso `Ctrl+V`), puoi cambiarlo con `QWEN_DICTATE_PASTE_KEYS="ctrl+v"` in `config.env`.
+> Paste note: `Ctrl+Shift+V` is the standard in Linux terminals (GNOME Terminal, Ptyxis, Kitty, Alacritty, WezTerm). If you use the integrated terminal in **VS Code** (where the default paste is often `Ctrl+V`), you can change it with `paste_keys = "ctrl+v"` in `config.toml`.
 
 ### macOS
 
-`setup.sh` crea:
-- un piccolo `.app` wrapper (`QwenDictate.app`) eseguito da un **LaunchAgent** (`dev.andrea.qwen-dictate`), così macOS può attribuire correttamente il permesso Microfono;
-- la configurazione di **Hammerspoon** (`~/.hammerspoon/qwen-dictate.lua` + blocco gestito in `init.lua`) che intercetta la hotkey, suona e incolla con `Cmd+V` nell'app attiva, con una piccola icona `🎙️` nella menu bar durante la registrazione (l'indicatore completo rosso/giallo è già dentro OpenCode e Claude Code).
+`setup.sh` creates:
+- a small wrapper `.app` (`QwenDictate.app`) run by a **LaunchAgent** (`dev.andrea.qwen-dictate`), so macOS can attribute the Microphone permission correctly;
+- the **Hammerspoon** configuration (`~/.hammerspoon/qwen-dictate.lua` + a managed block in `init.lua`), which catches the hotkey and pastes with `Cmd+V` into the active app, with a small `🎙️` icon in the menu bar while recording (the full badge is already inside OpenCode and Claude Code).
 
-**Permessi da concedere (solo la prima volta):**
-1. **Accessibilità**: *System Settings → Privacy & Security → Accessibility* → abilita **Hammerspoon**.
-2. **Microfono**: al primo dettato macOS mostrerà il prompt per **QwenDictate** → *Consenti* (verifica poi in *Privacy & Security → Microphone*).
-3. Se `Ctrl+Alt+Space` non scatta, controlla *System Settings → Keyboard → Keyboard Shortcuts → Input Sources* che non sia già associata al cambio sorgente input (o usa `./setup.sh --hotkey f8`).
+**Permissions to grant (first time only):**
+1. **Accessibility**: when it finishes, `setup.sh` automatically opens *System Settings → Privacy & Security → Accessibility*. Turn on **Hammerspoon** there. macOS does not allow an installer to do this for you.
+2. **Microphone**: on the first dictation macOS shows the prompt for **QwenDictate** → *Allow* (you can check it later in *Privacy & Security → Microphone*).
+3. If `Ctrl+Alt+Space` does not trigger, check in *System Settings → Keyboard → Keyboard Shortcuts → Input Sources* that it is not already assigned to switching the input source (or use `./setup.sh --hotkey f8`).
 
-Log daemon macOS: `~/Library/Application Support/qwen-dictate/logs/daemon.log`.
+macOS daemon logs: `~/Library/Application Support/qwen-dictate/logs/` (`daemon.err.log` contains the transcriptions and errors, `daemon.log` the HTTP requests).
 
-## Uso e comandi utili
+#### The hotkey works but no text appears
+
+This almost always means that Hammerspoon does not have the Accessibility permission: recording and transcription work, but macOS silently blocks the simulated `Cmd+V`. Open the right pane with:
 
 ```bash
-qwen-dictate toggle             # avvia / ferma+trascrivi (è ciò che chiama la hotkey)
-qwen-dictate cancel             # annulla la registrazione in corso senza incollare nulla
-qwen-dictate status             # stato daemon, stato modello, device in uso
-qwen-dictate devices            # elenca i microfoni disponibili (per scegliere il device giusto)
-qwen-dictate transcribe file.wav  # trascrivi un file audio sfruttando il modello già caricato
-qwen-dictate doctor             # diagnostica completa (GPU, microfono, permessi, hotkey, daemon)
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 ```
 
-Se `~/.local/bin` non è nel tuo `PATH`, aggiungi al tuo `~/.bashrc` o `~/.zshrc`:
+Turn on **Hammerspoon** and try again. If it is already on, remove it with **−**, add it back from `/Applications`, then quit and reopen Hammerspoon.
+
+## Usage and useful commands
+
+```bash
+qwen-dictate toggle             # start / stop+transcribe (on macOS it prints the text without pasting it)
+qwen-dictate cancel             # cancel the current recording without pasting anything
+qwen-dictate status             # daemon status, model status, device in use
+qwen-dictate devices            # list available microphones (to pick the right device)
+qwen-dictate transcribe file.wav  # transcribe an audio file using the already loaded model
+qwen-dictate doctor             # diagnostics (GPU, microphone, daemon; on Linux also paste and hotkey)
+```
+
+If `~/.local/bin` is not in your `PATH`, add this to your `~/.bashrc` or `~/.zshrc`:
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-## Personalizzazione (`config.toml`)
+## Customization (`config.toml`)
 
-Tutte le impostazioni principali si modificano in un unico file leggibile con commenti:
+All the main settings live in a single, readable, commented file:
 
 ```
 ~/.config/qwen-dictate/config.toml
 ```
 
-(Se proveniente da una versione precedente, eventuali valori personalizzati già presenti in `config.env` vengono importati automaticamente alla prima creazione di `config.toml`; `config.env` resta comunque supportato come livello intermedio.)
+(If you are coming from an earlier version, any custom values already in `config.env` are imported automatically when `config.toml` is first created; `config.env` is still supported as an intermediate layer.)
 
-### Applicazione istantanea a caldo
-Le modifiche a **[badge]** e **[sounds]** vengono rilevate automaticamente e si applicano **entro ~1 secondo senza riavviare nulla** (né daemon, né OpenCode, né Claude Code). Anche lingua e prompt tecnici sono riletti a ogni dettato.
+### Instant live reload
+Changes to **[badge]** and **[sounds]** are detected automatically and applied **within ~1 second without restarting anything** (daemon, OpenCode or Claude Code). Language and technical prompt are also re-read at every dictation.
 
-### Aspetto badge e simbolo (`[badge]`)
-| Chiave | Default | Descrizione |
+### Badge appearance and symbol (`[badge]`)
+| Key | Default | Description |
 |---|---|---|
-| `recording_bg` | `"#e11d48"` | Colore sfondo del badge di registrazione (`#RRGGBB`) |
-| `recording_fg` | `"#ffffff"` | Colore testo/pallino del badge di registrazione |
-| `transcribing_bg` | `"#3b82f6"` | Colore sfondo del badge di trascrizione |
-| `transcribing_fg` | `"#ffffff"` | Colore dell'animazione di trascrizione |
-| `transcribing_icon` | `"•••"` | Simbolo **statico** mostrato durante la trascrizione (nessuna animazione). Esempi: `"•••"`, `"◌"`, `"○"`, `"..."`, `"◐"` |
+| `recording_bg` | `"#e11d48"` | Background color of the recording badge (`#RRGGBB`) |
+| `recording_fg` | `"#ffffff"` | Text/dot color of the recording badge |
+| `transcribing_bg` | `"#3b82f6"` | Background color of the transcribing badge |
+| `transcribing_fg` | `"#ffffff"` | Color of the transcribing symbol |
+| `transcribing_icon` | `"•••"` | **Static** symbol shown while transcribing (no animation). Examples: `"•••"`, `"◌"`, `"○"`, `"..."`, `"◐"` |
 
-Durante la registrazione il badge mostra **`● MM:SS`**; durante la trascrizione mostra **il simbolo statico `transcribing_icon` centrato nella stessa identica larghezza del badge** (e invisibile quando fermo). Nessuna animazione in nessuno stato.
+While recording, the badge shows **`● MM:SS`**; while transcribing, it shows **the static `transcribing_icon` symbol centered in a badge of exactly the same width** (and it is invisible when idle). There are no animations in any state.
 
-### Suoni (`[sounds]`)
-| Chiave | Default | Descrizione |
+### Sounds (`[sounds]`)
+| Key | Default | Description |
 |---|---|---|
-| `enabled` | `true` | Interruttore generale di tutti i suoni |
-| `on_start` | `true` | Suono quando **inizia** la registrazione |
-| `on_finish` | `true` | Suono quando **finisce** (trascrizione completata e testo pronto) |
-| `on_error` | `true` | Suono in caso di errore o mancato parlato |
-| `tone_preset` | `"default"` | Tonì integrati: `"default"`, `"chime"`, `"soft"`, `"pop"` |
-| `start_file` | `""` | Percorso a un **tuo file audio** per l'inizio (`.wav`, `.aiff`, `.mp3`, `.ogg`) — se impostato prevale sul preset |
-| `finish_file` | `""` | Percorso a un **tuo file audio** per la fine |
-| `error_file` | `""` | Percorso a un **tuo file audio** per l'errore |
+| `enabled` | `true` | Master switch for all sounds |
+| `on_start` | `true` | Sound when recording **starts** |
+| `on_finish` | `true` | Sound when it **finishes** (transcription complete and text ready) |
+| `on_error` | `true` | Sound on error or when no speech is detected |
+| `tone_preset` | `"default"` | Built-in tones: `"default"`, `"chime"`, `"soft"`, `"pop"` |
+| `start_file` | `""` | Path to **your own audio file** for the start (`.wav`, `.aiff`, `.mp3`, `.ogg`) — if set, it takes precedence over the preset |
+| `finish_file` | `""` | Path to **your own audio file** for the finish |
+| `error_file` | `""` | Path to **your own audio file** for errors |
 
-Esempio rapido: se vuoi usare un tuo suono al termine e nessun suono all'inizio, metti:
+Quick example: to use your own sound at the end and no sound at the start, set:
 ```toml
 [sounds]
 enabled = true
 on_start = false
 on_finish = true
-finish_file = "/home/andrea/Suoni/ding.wav"   # su macOS: "/Users/andrea/Suoni/ding.aiff"
+finish_file = "/home/you/Sounds/ding.wav"   # on macOS: "/Users/you/Sounds/ding.aiff"
 ```
 
-### Modello e altre impostazioni (chiavi in alto)
-`model`, `device` (`auto`/`cuda`/`mps`/`cpu`), `language` (`auto`/`Italian`/`English`…), `prompt` (vocabolario tecnico), `hotkey`, `input_device` (indice o nome microfono da `qwen-dictate devices`), `max_seconds`, `paste_keys` (`ctrl+shift+v` o `ctrl+v` in VS Code), `auto_enter`, `notifications`.
+### Model and other settings (top-level keys)
+`model`, `device` (`auto`/`cuda`/`mps`/`cpu`), `language` (`auto`/`Italian`/`English`…), `prompt` (technical vocabulary), `hotkey`, `input_device` (microphone index or name from `qwen-dictate devices`), `max_seconds`, `paste_keys` (`ctrl+shift+v`, or `ctrl+v` in VS Code), `auto_enter`, `notifications`.
 
-Solo per `model` e `device` serve riavviare il servizio per ricaricare i pesi:
+Only `model` and `device` require restarting the service to reload the weights:
 - **Linux**: `systemctl --user restart qwen-dictate`
 - **macOS**: `launchctl kickstart -k gui/$(id -u)/dev.andrea.qwen-dictate`
 
-## Disinstallazione
+## Uninstallation
 
 ```bash
-./uninstall.sh          # rimuove daemon, hotkey e venv (conserva config e cache HF)
-./uninstall.sh --purge  # rimuove anche la configurazione
+./uninstall.sh          # removes the daemon, hotkey and venv (keeps the config and the HF cache)
+./uninstall.sh --purge  # also removes the configuration
 ```
 
-## Licenza
+## License
 
-MIT. Modello Qwen3-ASR rilasciato da Qwen (Alibaba Cloud) sotto licenza Apache-2.0.
+MIT. The Qwen3-ASR model is released by Qwen (Alibaba Cloud) under the Apache-2.0 license.

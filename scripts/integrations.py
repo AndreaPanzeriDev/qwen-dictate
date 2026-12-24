@@ -75,7 +75,7 @@ def main() -> int:
         if plugin_target_dir.exists():
             shutil.rmtree(plugin_target_dir)
         shutil.copytree(src_dir, plugin_target_dir)
-        print(f"OpenCode: prompt.paste='full' e plugin TUI installato in {plugin_target_dir}")
+        print(f"OpenCode: prompt.paste='full' and TUI plugin installed in {plugin_target_dir}")
 
         # 2. Claude Code: native statusLine next to the prompt input
         claude_data["statusLine"] = {
@@ -84,7 +84,7 @@ def main() -> int:
             "refreshInterval": 1,
         }
         write_json(claude_settings, claude_data)
-        print(f"Claude Code: statusLine configurata in {claude_settings}")
+        print(f"Claude Code: statusLine configured in {claude_settings}")
         return 0
 
     # Uninstall: restore original values without touching unrelated settings.
@@ -115,7 +115,7 @@ def main() -> int:
         else:
             claude_data.pop("statusLine", None)
         write_json(claude_settings, claude_data)
-    print("Integrazioni OpenCode/Claude Code rimosse e valori originali ripristinati.")
+    print("OpenCode/Claude Code integrations removed and original values restored.")
     return 0
 
 

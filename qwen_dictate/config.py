@@ -218,47 +218,47 @@ def default_toml_text(settings: Settings | None = None) -> str:
     v = s.values
     q = lambda x: json.dumps(str(x), ensure_ascii=False)
     b = lambda x: "true" if x else "false"
-    return f'''# qwen-dictate — Configurazione principale
-# Le modifiche a [badge] e [sounds] si applicano DA SOLE entro ~1 secondo,
-# senza riavviare daemon, OpenCode o Claude Code.
+    return f'''# qwen-dictate — Main configuration
+# Changes to [badge] and [sounds] are applied AUTOMATICALLY within ~1 second,
+# without restarting the daemon, OpenCode or Claude Code.
 
-# Modello e riconoscimento (model/device richiedono restart del servizio)
+# Model and recognition (model/device require a service restart)
 model = {q(v["model_id"])}
 device = {q(v["device"])}              # auto | cuda | mps | cpu
 language = {q(v["language"])}          # auto | Italian | English | it | en ...
-prompt = {q(v["prompt"])}              # vocabolario tecnico suggerito al modello
-hotkey = {q(v["hotkey"])}              # combinazione mostrata nei messaggi
+prompt = {q(v["prompt"])}              # technical vocabulary hinted to the model
+hotkey = {q(v["hotkey"])}              # combination shown in messages
 
-# Registrazione
-input_device = {q(v["input_device"])}  # "" = microfono predefinito, o indice/nome da 'qwen-dictate devices'
-max_seconds = {int(v["max_seconds"])}  # durata massima prima dello stop automatico
+# Recording
+input_device = {q(v["input_device"])}  # "" = default microphone, or index/name from 'qwen-dictate devices'
+max_seconds = {int(v["max_seconds"])}  # maximum duration before automatic stop
 
-# Inserimento testo
-paste_keys = {q(v["paste_keys"])}      # ctrl+shift+v su Linux, cmd+v su macOS
-auto_enter = {b(v["auto_enter"])}      # true = premi Invio subito dopo aver incollato
-notifications = {b(v["notifications"])} # notifiche desktop solo per avvisi/errori
+# Text insertion
+paste_keys = {q(v["paste_keys"])}      # ctrl+shift+v on Linux, cmd+v on macOS
+auto_enter = {b(v["auto_enter"])}      # true = press Enter right after pasting
+notifications = {b(v["notifications"])} # desktop notifications for warnings/errors only
 
 [badge]
-# Colori in formato esadecimale #RRGGBB (cambia sia OpenCode sia Claude Code entro 1s)
+# Colors in #RRGGBB hex format (updates both OpenCode and Claude Code within 1s)
 recording_bg = {q(v["recording_bg"])}
 recording_fg = {q(v["recording_fg"])}
 transcribing_bg = {q(v["transcribing_bg"])}
 transcribing_fg = {q(v["transcribing_fg"])}
-# Simbolo statico durante la trascrizione (nessuna animazione): es. "•••", "◌", "○", "..."
+# Static symbol shown while transcribing (no animation), e.g. "•••", "◌", "○", "..."
 transcribing_icon = {q(v["transcribing_icon"])}
 
 [sounds]
-# enabled = interruttore generale dei suoni
+# enabled = master switch for all sounds
 enabled = {b(v["sounds_enabled"])}
-# Attiva/disattiva separatamente il suono all'inizio e alla fine del dettato
+# Toggle the start, finish and error sounds separately
 on_start = {b(v["sound_on_start"])}
 on_finish = {b(v["sound_on_finish"])}
 on_error = {b(v["sound_on_error"])}
-# Tono integrato se non imposti un file: "default" | "chime" | "soft" | "pop"
+# Built-in tone used when no file is set: "default" | "chime" | "soft" | "pop"
 tone_preset = {q(v["sound_tone_preset"])}
-# Percorsi opzionali a file audio personalizzati (es. .wav, .aiff, .mp3, .ogg).
-# Lascia "" per usare i toni integrati.
-# Esempi: start_file = "/home/andrea/Suoni/inizio.wav"  oppure  "/Users/andrea/Sounds/start.aiff"
+# Optional paths to custom audio files (e.g. .wav, .aiff, .mp3, .ogg).
+# Leave "" to use the built-in tones.
+# Examples: start_file = "/home/you/Sounds/start.wav"  or  "/Users/you/Sounds/start.aiff"
 start_file = {q(v["sound_start_file"])}
 finish_file = {q(v["sound_finish_file"])}
 error_file = {q(v["sound_error_file"])}

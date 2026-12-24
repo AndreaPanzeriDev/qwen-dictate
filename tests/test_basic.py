@@ -30,8 +30,8 @@ class ConfigTests(unittest.TestCase):
         from qwen_dictate.config import clean_transcription
 
         self.assertEqual(
-            clean_transcription("  Ciao,\n questo è   un test.\n\nRiga successiva  "),
-            "Ciao, questo è un test. Riga successiva",
+            clean_transcription("  Hello,\n this is   a café test.\n\nNext line  "),
+            "Hello, this is a café test. Next line",
         )
 
     def test_pretty_hotkey(self):
