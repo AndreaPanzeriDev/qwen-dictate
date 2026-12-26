@@ -25,6 +25,8 @@ def is_dictation_target(target: Any, env: Mapping[str, str]) -> bool:
     """
     if not isinstance(target, dict):
         return True
+    if target.get("warp_session"):
+        return env.get("WARP_TERMINAL_SESSION_UUID", "").strip().lower() == str(target["warp_session"]).strip().lower()
     if target.get("session"):
         # ITERM_SESSION_ID looks like "w0t0p0:<session id>".
         return env.get("ITERM_SESSION_ID", "").rpartition(":")[2] == target["session"]

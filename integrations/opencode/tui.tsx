@@ -8,6 +8,7 @@ import { createSignal, Show } from "solid-js"
 // Colors and animation preset come from ~/.config/qwen-dictate/config.toml via /status.
 
 const BASE_URL = process.env.QWEN_DICTATE_URL || "http://127.0.0.1:8765"
+const WARP_SESSION = (process.env.WARP_TERMINAL_SESSION_UUID || "").trim().toLowerCase()
 
 const DEFAULT_UI = {
   recording_bg: "#e11d48",
@@ -21,6 +22,7 @@ const DEFAULT_UI = {
 // only where the dictation started, or everywhere when the origin is unknown.
 function isDictationTarget(target: any): boolean {
   if (!target) return true
+  if (target.warp_session) return WARP_SESSION === String(target.warp_session).trim().toLowerCase()
   if (target.session) return (process.env.ITERM_SESSION_ID || "").split(":").pop() === target.session
   const ownApp = process.env.__CFBundleIdentifier
   return !ownApp || !target.app || ownApp === target.app
@@ -50,9 +52,47 @@ export default Plugin.define({
     let lastUiJson = JSON.stringify(DEFAULT_UI)
     let busy = false
 
+    const renderer: any = (context as any).renderer
+    let focused =
+      renderer && typeof renderer._terminalFocusState === "boolean" ? renderer._terminalFocusState : true
+
+    const reportPresence = async (unregister = false) => {
+      if (!WARP_SESSION) return
+      try {
+        await fetch(`${BASE_URL}/presence`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            warp_session: WARP_SESSION,
+            focused: unregister ? false : focused,
+            pid: process.pid,
+            unregister,
+          }),
+          signal: AbortSignal.timeout(700),
+        })
+      } catch {
+        // The daemon may be restarting; the next heartbeat will register again.
+      }
+    }
+
+    const onFocus = () => {
+      focused = true
+      void reportPresence()
+    }
+    const onBlur = () => {
+      focused = false
+      void reportPresence()
+    }
+    if (WARP_SESSION && renderer && typeof renderer.on === "function") {
+      renderer.on("focus", onFocus)
+      renderer.on("blur", onBlur)
+    }
+    void reportPresence()
+
     const poll = async () => {
       if (busy) return
       busy = true
+      void reportPresence()
       try {
         const res = await fetch(`${BASE_URL}/status`, { signal: AbortSignal.timeout(900) })
         if (res.ok) {
@@ -112,6 +152,13 @@ export default Plugin.define({
       ),
     })
 
-    return () => clearInterval(pollTimer)
+    return () => {
+      clearInterval(pollTimer)
+      if (renderer && typeof renderer.off === "function") {
+        renderer.off("focus", onFocus)
+        renderer.off("blur", onBlur)
+      }
+      void reportPresence(true)
+    }
   },
 })
