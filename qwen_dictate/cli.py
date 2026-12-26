@@ -178,6 +178,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         uinput_ok = os.path.exists("/dev/uinput") and os.access("/dev/uinput", os.W_OK)
         check("/dev/uinput writable (to simulate Ctrl+Shift+V)", uinput_ok, "/dev/uinput")
         check("Clipboard utility", bool(shutil.which("wl-copy") or shutil.which("xclip")), "wl-copy or xclip")
+        from . import gnome, warp
+
+        available, info = gnome.query_focused_window()
+        if available:
+            name = (info or {}).get("title") or (info or {}).get("app_id") or "no focused window"
+            check("GNOME window helper", True, f"focused: {name}")
+        else:
+            check(
+                "GNOME window helper",
+                False,
+                "log out and back in once after setup so the bundled extension loads",
+            )
+        db = warp.state_db_path()
+        if db.is_file():
+            session = warp.active_session_uuid()
+            check("Warp tab state", bool(session), session or "could not read the active tab")
         if (os.environ.get("XDG_CURRENT_DESKTOP") or "").lower().find("gnome") >= 0 or sys.platform == "linux":
             found, detail = _check_gnome_hotkey()
             check("GNOME shortcut", found, detail)

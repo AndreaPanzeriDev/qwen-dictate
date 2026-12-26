@@ -1,0 +1,6 @@
+{
+  "name": "Qwen Dictate window helper",
+  "description": "Exposes the focused window and lets qwen-dictate refocus the window where dictation started.",
+  "uuid": "qwen-dictate@andreapanzeri.dev",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}
