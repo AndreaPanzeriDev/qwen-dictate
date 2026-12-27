@@ -7,10 +7,116 @@ can restore them cleanly.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
+import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+
+GNOME_EXTENSION_UUID = "qwen-dictate@andreapanzeri.dev"
+
+
+def gnome_extension_target() -> Path:
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return data_home / "gnome-shell" / "extensions" / GNOME_EXTENSION_UUID
+
+
+def _gnome_enabled_extensions(update) -> list[str] | None:
+    """Read/update org.gnome.shell enabled-extensions without touching other entries."""
+    gsettings = shutil.which("gsettings")
+    if not gsettings:
+        return None
+    try:
+        out = subprocess.run(
+            [gsettings, "get", "org.gnome.shell", "enabled-extensions"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if out.returncode != 0:
+            return None
+        value = out.stdout.strip()
+        items = ast.literal_eval(value.replace("@as ", "")) if value and value != "@as []" else []
+        if not isinstance(items, (list, tuple)):
+            items = []
+        items = [str(item) for item in items]
+        if update is not None:
+            new_items = update(items)
+            if new_items is not None and new_items != items:
+                text = "[" + ", ".join(repr(item) for item in new_items) + "]"
+                subprocess.run(
+                    [gsettings, "set", "org.gnome.shell", "enabled-extensions", text],
+                    capture_output=True, timeout=5,
+                )
+                items = new_items
+        return items
+    except (OSError, subprocess.TimeoutExpired, ValueError, SyntaxError):
+        return None
+
+
+def _enable_in_gsettings() -> None:
+    def add(items: list[str]) -> list[str] | None:
+        return items if GNOME_EXTENSION_UUID in items else [*items, GNOME_EXTENSION_UUID]
+
+    _gnome_enabled_extensions(add)
+
+
+def _disable_in_gsettings() -> None:
+    def remove(items: list[str]) -> list[str] | None:
+        return [item for item in items if item != GNOME_EXTENSION_UUID]
+
+    _gnome_enabled_extensions(remove)
+
+
+def install_gnome_extension(repo_dir: Path) -> None:
+    src = repo_dir / "integrations" / "gnome-shell" / GNOME_EXTENSION_UUID
+    if not src.is_dir():
+        return
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    if not shutil.which("gnome-shell") and "gnome" not in desktop:
+        return
+    target = gnome_extension_target()
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, target)
+    cli = shutil.which("gnome-extensions")
+    enabled = False
+    if cli:
+        try:
+            subprocess.run([cli, "disable", GNOME_EXTENSION_UUID], capture_output=True, timeout=5)
+            result = subprocess.run(
+                [cli, "enable", GNOME_EXTENSION_UUID], capture_output=True, timeout=5
+            )
+            enabled = result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            enabled = False
+    # If the running GNOME Shell hasn't scanned the new extension yet, enable it
+    # for the next shell start via the standard enabled-extensions setting.
+    _enable_in_gsettings()
+    if enabled:
+        print(f"GNOME Shell: window helper installed in {target}")
+    else:
+        print(
+            f"GNOME Shell: window helper installed in {target}; "
+            "log out and back in once so GNOME Shell can load it"
+        )
+
+
+def uninstall_gnome_extension() -> None:
+    target = gnome_extension_target()
+    _disable_in_gsettings()
+    if not target.exists():
+        return
+    cli = shutil.which("gnome-extensions")
+    if cli:
+        try:
+            subprocess.run([cli, "disable", GNOME_EXTENSION_UUID], capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    shutil.rmtree(target, ignore_errors=True)
+    print(f"GNOME Shell: removed window helper from {target}")
 
 
 def read_json(path: Path) -> dict:
@@ -85,6 +191,9 @@ def main() -> int:
         }
         write_json(claude_settings, claude_data)
         print(f"Claude Code: statusLine configured in {claude_settings}")
+
+        # 3. GNOME Shell helper for Linux/Wayland focused-window targeting
+        install_gnome_extension(Path(args.repo_dir))
         return 0
 
     # Uninstall: restore original values without touching unrelated settings.
@@ -107,6 +216,8 @@ def main() -> int:
 
     if plugin_target_dir.exists():
         shutil.rmtree(plugin_target_dir)
+
+    uninstall_gnome_extension()
 
     claude_data = read_json(claude_settings)
     if "qwen-dictate" in str((claude_data.get("statusLine") or {}).get("command", "")):

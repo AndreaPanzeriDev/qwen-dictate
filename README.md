@@ -8,7 +8,7 @@ It uses the **Qwen3-ASR-1.7B** model (`Qwen/Qwen3-ASR-1.7B-hf`, native Transform
 
 1. Press the hotkey (**Ctrl+Alt+Space** by default) → recording starts from the microphone.
 2. Dictate your prompt (the language is auto-detected, including Italian and technical English).
-3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **inserted directly into the input bar** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment). With iTerm2 on macOS it always goes to the session where you started dictating, even if you switched to another one in the meantime ([details](#several-sessions-at-once)).
+3. Press the same hotkey again → recording stops, Qwen3-ASR transcribes your speech in **1–3 seconds** and the text is **inserted directly into the input bar** (on a single line, so OpenCode and Claude Code do not turn it into a multiline attachment). It goes back to the window — and in Warp to the exact tab — where you started dictating, even if you switched to another window or tab in the meantime ([details](#several-sessions-at-once)).
 4. The text stays in the input bar: you can edit it and then press Enter yourself (it is never submitted automatically by default).
 
 The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:8765`), so you do not have to wait for 4 GB of weights to load at every sentence. After 10 minutes without dictations it is unloaded to free that memory ([details](#memory-usage)).
@@ -34,13 +34,19 @@ With several Claude Code or OpenCode sessions open, the one that counts is the o
 |---|---|---|
 | **iTerm2** (macOS) | only in that session | always in that session, even if you move to another session or app; the clipboard is not touched |
 | Other macOS apps | only in the sessions running in that app | pasted wherever the focus is when the transcription is ready |
-| Linux | in every session (the focused terminal cannot be detected) | pasted wherever the focus is when the transcription is ready |
+| **Warp** + OpenCode (Linux/GNOME) | only in that tab | always in that tab, even if you switch to another tab or app; you stay on the target tab |
+| Any window/app (Linux/GNOME with helper) | in every session | the original window is brought back to the front and receives the text, even if you moved elsewhere |
+| Linux without GNOME helper | in every session | pasted wherever the focus is when the transcription is ready |
 
-If the iTerm2 session was closed in the meantime, the text is left in the clipboard and a message tells you so. Panes inside `tmux` count as a single session.
+On Linux, `setup.sh` installs a tiny GNOME Shell helper extension (`qwen-dictate@andreapanzeri.dev`) that exposes the focused window and lets the daemon refocus it. GNOME Wayland requires **one logout/login** after installing it the first time; `qwen-dictate doctor` checks that the helper is active. If the helper is not loaded, dictation still works with the old focus-at-the-end behavior. After updating an existing installation, restart any OpenCode windows so they load the new TUI plugin.
+
+Warp tabs are targeted individually: the OpenCode TUI plugin reports which Warp tab has focus, and Warp's own `WARP_TERMINAL_SESSION_UUID` / `warp://session/<uuid>` URI is used to return to that tab. Other tabs of Warp (plain shell, Claude Code) are also recognized through Warp's local tab state. Other terminals expose only the window on GNOME Wayland, not an individual tab, so in those terminals switching tabs inside the same window cannot be distinguished.
+
+If the original iTerm2 session, Warp tab or window was closed in the meantime, the text is left in the clipboard and a message tells you so. Panes inside `tmux` count as a single session.
 
 ## Requirements
 
-- **Ubuntu / Linux**: Ubuntu 22.04+ (tested on Ubuntu with GNOME Wayland). System dependencies: `libportaudio2`, `libsndfile1`, `wl-clipboard` (or `xclip`), `libnotify-bin` — `setup.sh` installs them automatically only if they are missing.
+- **Ubuntu / Linux**: Ubuntu 22.04+ (tested on Ubuntu with GNOME Wayland). System dependencies: `libportaudio2`, `libsndfile1`, `wl-clipboard` (or `xclip`), `libnotify-bin`, and `gdbus` (`glib2.0-bin`, installed on standard Ubuntu) — `setup.sh` installs the missing audio/clipboard packages automatically.
 - **macOS**: Apple Silicon recommended (uses the Metal GPU via **MPS**; Intel also works on CPU, preferably with the `0.6B` model). Requires [Homebrew](https://brew.sh) and installs `portaudio` and [Hammerspoon](https://www.hammerspoon.org/).
 - **GPU / RAM**:
   - Linux: NVIDIA with ~5 GB of free VRAM (e.g. RTX 3060 Ti 8GB), or CPU.
@@ -80,6 +86,7 @@ Useful `setup.sh` options:
 Everything is automatic:
 - The service runs as a systemd user unit: `systemctl --user status qwen-dictate`.
 - The shortcut is registered in GNOME's custom shortcuts (`gsettings`), so it also works natively on **Wayland**.
+- The GNOME Shell window helper extension is installed in `~/.local/share/gnome-shell/extensions/qwen-dictate@andreapanzeri.dev/`; on GNOME Wayland **log out and back in once** after the first setup so GNOME Shell loads it (`qwen-dictate doctor` confirms it is active).
 - The text is copied to the clipboard (`wl-copy` or `xclip`) and pasted with `Ctrl+Shift+V` through a virtual keyboard on `/dev/uinput` (works on Wayland without `ydotool` or root permissions if logind grants access to `/dev/uinput`, as on standard Ubuntu).
 
 If you use **KDE, i3, Sway** or another desktop environment, `setup.sh` installs the daemon and the wrapper but prints the command to bind manually to your preferred shortcut:

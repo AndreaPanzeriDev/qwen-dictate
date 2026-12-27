@@ -11,11 +11,13 @@ from pathlib import Path
 import uvicorn
 from fastapi import Body, FastAPI
 
+from . import delivery, gnome, warp
 from .audio import Recorder, list_input_devices
 from .config import Settings, load_settings, pretty_hotkey
 from .engine import Transcriber
-from .inject import inject_text, warmup_keyboard
+from .inject import Clipboard, inject_text, warmup_keyboard
 from .notify import notify, play_cue
+from .presence import PresenceRegistry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("qwen-dictate")
@@ -34,6 +36,7 @@ class DictationService:
         self.target: dict | None = None  # app/session where the current dictation started
         self.result_id = 0  # incremented for every transcription that produced text
         self.result_target: dict | None = None
+        self.presence = PresenceRegistry()
 
     def preload_model(self) -> None:
         try:
@@ -94,6 +97,53 @@ class DictationService:
                 "ui": load_settings().ui_dict(),
             }
 
+    def update_presence(self, payload: dict) -> dict:
+        session = warp.normalize_session(payload.get("warp_session"))
+        if not session:
+            return {"ok": False, "error": "Invalid warp_session"}
+        pid = payload.get("pid")
+        try:
+            pid = int(pid) if pid is not None else None
+        except (TypeError, ValueError):
+            pid = None
+        focused = bool(payload.get("focused"))
+        was_focused = self.presence.is_focused(session)
+        self.presence.update(
+            session,
+            focused,
+            pid=pid,
+            unregister=bool(payload.get("unregister")),
+        )
+        if focused and not was_focused:
+            logger.info("Warp tab focused: %s", session[:8])
+        return {"ok": True}
+
+    def _auto_target(self) -> dict | None:
+        """Remember where the dictation started on Linux (GNOME Wayland)."""
+        if sys.platform != "linux":
+            return None
+        try:
+            available, info = gnome.query_focused_window()
+            focused_session = self.presence.focused()
+            if available:
+                if info is None:
+                    return {"warp_session": focused_session} if focused_session else None
+                if warp.is_warp_window(info):
+                    session = warp.active_session_uuid() or focused_session
+                    if session:
+                        return {"warp_session": warp.normalize_session(session) or session}
+                return {
+                    "window_id": info["id"],
+                    "app": info.get("app_id") or info.get("wm_class") or "",
+                    "pid": info.get("pid"),
+                }
+            if focused_session:
+                return {"warp_session": focused_session}
+            return None
+        except Exception:
+            logger.exception("Could not detect the focused window")
+            return None
+
     def toggle(self, inject: bool | None = None, feedback: bool | None = None, target: dict | None = None) -> dict:
         inject = self._inject_default() if inject is None else inject
         feedback = True if feedback is None else feedback
@@ -124,6 +174,8 @@ class DictationService:
                         notify("Qwen Dictate — Microphone error", str(exc))
                     play_cue("error", s)
                     return {"state": "error", "message": f"Cannot open microphone: {exc}"}
+                if target is None:
+                    target = self._auto_target()
                 self.state = "recording"
                 self.state_since = time.time()
                 self.last_error = None
@@ -203,9 +255,23 @@ class DictationService:
             return {"state": "empty", "text": "", "duration": duration, "language": result.get("language")}
 
         inject_error = None
+        delivery_error = None
         if inject:
             try:
+                delivery.focus_target(target, self.presence)
                 inject_text(text, s.paste_keys, s.auto_enter)
+            except delivery.TargetError as exc:
+                delivery_error = str(exc)
+                logger.warning("Could not focus the dictation target: %s", delivery_error)
+                try:
+                    Clipboard().set(text)
+                except Exception:
+                    logger.exception("Could not copy the text to the clipboard")
+                if feedback:
+                    notify(
+                        "Qwen Dictate — Original tab not available",
+                        f"Text copied to the clipboard. {delivery_error}"[:180],
+                    )
             except Exception as exc:
                 inject_error = str(exc)
                 logger.exception("Text injection failed")
@@ -223,10 +289,11 @@ class DictationService:
             "text": text,
             "duration": round(duration, 2),
             "language": result.get("language"),
-            "injected": inject and inject_error is None,
+            "injected": inject and inject_error is None and delivery_error is None,
             "result_id": result_id,
             "target": target,
             **({"inject_error": inject_error} if inject_error else {}),
+            **({"delivery_error": delivery_error} if delivery_error else {}),
         }
 
     def cancel(self) -> dict:
@@ -280,6 +347,11 @@ def toggle(
     return app.state.service.toggle(
         inject=inject, feedback=feedback, target=target if isinstance(target, dict) else None
     )
+
+
+@app.post("/presence")
+def presence(payload: dict = Body(...)):
+    return app.state.service.update_presence(payload)
 
 
 @app.post("/cancel")
