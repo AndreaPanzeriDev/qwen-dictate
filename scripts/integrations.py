@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -32,6 +33,23 @@ def read_json(path: Path) -> dict:
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def script_shows_indicator(command: str) -> bool:
+    """True if a custom statusLine script already runs qwen-dictate itself."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    for token in tokens:
+        try:
+            path = Path(token).expanduser()
+            if path.name != "qwen-dictate" and path.is_file():
+                if "qwen-dictate" in path.read_text(encoding="utf-8", errors="ignore"):
+                    return True
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return False
 
 
 def main() -> int:
@@ -78,13 +96,18 @@ def main() -> int:
         print(f"OpenCode: prompt.paste='full' and TUI plugin installed in {plugin_target_dir}")
 
         # 2. Claude Code: native statusLine next to the prompt input
-        claude_data["statusLine"] = {
-            "type": "command",
-            "command": statusline_cmd,
-            "refreshInterval": 1,
-        }
-        write_json(claude_settings, claude_data)
-        print(f"Claude Code: statusLine configured in {claude_settings}")
+        # (keep a custom script that already includes the indicator)
+        current_cmd = str((claude_data.get("statusLine") or {}).get("command", ""))
+        if script_shows_indicator(current_cmd):
+            print(f"Claude Code: kept the existing statusLine, it already shows the indicator ({current_cmd})")
+        else:
+            claude_data["statusLine"] = {
+                "type": "command",
+                "command": statusline_cmd,
+                "refreshInterval": 1,
+            }
+            write_json(claude_settings, claude_data)
+            print(f"Claude Code: statusLine configured in {claude_settings}")
         return 0
 
     # Uninstall: restore original values without touching unrelated settings.

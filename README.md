@@ -24,7 +24,7 @@ The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:87
 
 ### Claude Code
 - **Plain text (no `[Pasted text #N]` chip)**: Claude Code collapses any single paste of more than **800 characters** and has no setting to turn this off. Longer dictations are therefore inserted as several consecutive pastes of up to 500 characters, so the text is always readable and editable, whatever its length.
-- **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS.
+- **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS. If your `statusLine` is already a script of your own that runs `qwen-dictate`, `setup.sh` leaves it as it is.
 
 ### Several sessions at once
 
