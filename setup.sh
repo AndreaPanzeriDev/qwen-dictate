@@ -229,6 +229,22 @@ EOF
   fi
 }
 
+# bootout returns before launchd has removed the old service, and bootstrap fails until
+# then: retry, or the daemon stays off. launchd kills a service that does not stop
+# within 20 seconds, so 30 seconds are always enough.
+load_launch_agent() {
+  local domain="$1" label="$2" plist="$3" error=""
+  launchctl bootout "${domain}/${label}" 2>/dev/null || true
+  for _ in {1..60}; do
+    if error="$(launchctl bootstrap "${domain}" "${plist}" 2>&1)"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "ERROR: launchd did not load ${label}, so the dictation daemon is not running: ${error}" >&2
+  return 1
+}
+
 setup_macos() {
   local app_dir="${DATA_DIR}/QwenDictate.app"
   local macos_dir="${app_dir}/Contents/MacOS"
@@ -285,8 +301,7 @@ EOF
 
   local uid
   uid="$(id -u)"
-  launchctl bootout "gui/${uid}/dev.andrea.qwen-dictate" 2>/dev/null || true
-  launchctl bootstrap "gui/${uid}" "${plist_path}"
+  load_launch_agent "gui/${uid}" dev.andrea.qwen-dictate "${plist_path}"
   launchctl kickstart -k "gui/${uid}/dev.andrea.qwen-dictate" || true
 
   # Hammerspoon Lua module + managed block in init.lua

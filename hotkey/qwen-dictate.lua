@@ -205,6 +205,9 @@ function M.toggle()
     if status ~= 200 then
       if not pollTimer then
         hs.sound.getByName("Basso"):play()
+        if status < 0 then -- no HTTP response at all
+          hs.alert.show("Qwen Dictate: the daemon is not responding")
+        end
       end
       return
     end
