@@ -16,6 +16,7 @@ def _load_module(name: str, path: Path):
 
 
 gh = _load_module("gnome_hotkey", ROOT / "scripts" / "gnome_hotkey.py")
+integrations = _load_module("integrations", ROOT / "scripts" / "integrations.py")
 
 
 def clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -177,6 +178,32 @@ class GnomeHotkeyTests(unittest.TestCase):
         self.assertEqual(gh.to_gtk_accelerator("ctrl+alt+space"), "<Primary><Alt>space")
         self.assertEqual(gh.to_gtk_accelerator("super+shift+V"), "<Super><Shift>v")
         self.assertEqual(gh.to_gtk_accelerator("F8"), "f8")
+
+
+class ClaudeStatusLineTests(unittest.TestCase):
+    def _install(self, script_body: str) -> tuple[dict, dict]:
+        """Run the installer in a temporary HOME; return (statusLine before, after)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            settings = home / ".claude" / "settings.json"
+            before = {"type": "command", "command": "~/.claude/statusline.sh", "refreshInterval": 5}
+            integrations.write_json(settings, {"statusLine": before})
+            (home / ".claude" / "statusline.sh").write_text(script_body, encoding="utf-8")
+            argv = ["integrations.py", "install", "--repo-dir", str(ROOT),
+                    "--data-dir", str(home / "data"), "--bin-dir", str(home / "bin")]
+            with mock.patch.dict("os.environ", clean_env({"HOME": tmp}), clear=True), \
+                    mock.patch("sys.argv", argv), mock.patch("builtins.print"):
+                self.assertEqual(integrations.main(), 0)
+            return before, integrations.read_json(settings)["statusLine"]
+
+    def test_install_keeps_script_that_already_shows_indicator(self):
+        before, after = self._install('#!/bin/bash\n"$HOME/.local/bin/qwen-dictate" statusline\n')
+        self.assertEqual(after, before)
+
+    def test_install_replaces_unrelated_script(self):
+        _, after = self._install("#!/bin/bash\necho hello\n")
+        self.assertTrue(after["command"].endswith("/qwen-dictate statusline"))
+        self.assertEqual(after["refreshInterval"], 1)
 
 
 if __name__ == "__main__":

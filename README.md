@@ -24,7 +24,7 @@ The model stays loaded in memory in a **persistent local daemon** (`127.0.0.1:87
 
 ### Claude Code
 - **Plain text (no `[Pasted text #N]` chip)**: Claude Code collapses any single paste of more than **800 characters** and has no setting to turn this off. Longer dictations are therefore inserted as several consecutive pastes of up to 500 characters, so the text is always readable and editable, whatever its length.
-- **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS.
+- **Native `statusLine` indicator**: adds a `statusLine` to `~/.claude/settings.json` that runs `qwen-dictate statusline` every second (`refreshInterval: 1`). It shows the `● MM:SS` badge while recording and the same-width badge with the static `•••` symbol while transcribing, with no words or animations (same colors and symbol configured in `config.toml`); it **prints nothing when idle**. It works identically on Linux and macOS. If your `statusLine` is already a script of your own that runs `qwen-dictate`, `setup.sh` leaves it as it is.
 
 ### Several sessions at once
 
@@ -121,6 +121,26 @@ open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibil
 ```
 
 Turn on **Hammerspoon** and try again. If it is already on, remove it with **−**, add it back from `/Applications`, then quit and reopen Hammerspoon.
+
+#### "The daemon is not responding"
+
+Hammerspoon caught the hotkey, but the daemon that records and transcribes is not running. If you have just restarted it, wait a few seconds and try again. Otherwise load the service:
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.andrea.qwen-dictate.plist
+```
+
+If the command fails with `5: Input/output error`, the service is probably already loaded: restart it with `launchctl kickstart -k gui/$(id -u)/dev.andrea.qwen-dictate` and look for the cause in `daemon.err.log`.
+
+#### Applying changes to the code
+
+The daemon runs the Python code directly from the repository, so there is no need to run `setup.sh` again for every change:
+
+| What changed | What to do |
+|---|---|
+| Python code | `launchctl kickstart -k gui/$(id -u)/dev.andrea.qwen-dictate` |
+| Lua files in `hotkey/` | copy them to `~/.hammerspoon/`, then quit and reopen Hammerspoon |
+| Dependencies or hotkey | `./setup.sh` |
 
 ## Usage and useful commands
 

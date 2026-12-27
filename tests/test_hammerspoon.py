@@ -149,6 +149,13 @@ class HammerspoonTests(unittest.TestCase):
         self.tick(state="idle", result_id=5, last_text="new", result_target=target)
         self.assertEqual(self.written, [("AAA", "new", False)])
 
+    def test_daemon_not_running_is_reported(self):
+        self.module.toggle()
+        self.requests[-1][3](-1, "Could not connect to the server.")
+        self.assertEqual((self.sounds, len(self.alerts)), (1, 1))
+        self.press(state="recording", result_id=0)  # the hotkey still works afterwards
+        self.assertTrue(self.icon)
+
     def test_cancel_uses_post_hides_the_icon_and_delivers_nothing(self):
         self.press(state="recording", result_id=4)
         self.assertTrue(self.icon)
